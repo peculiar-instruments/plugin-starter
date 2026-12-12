@@ -659,8 +659,8 @@ TEST_CASE ("Render listening WAVs of the standard phrase per mode", "[behaviour]
 }
 
 // Slip at short Time, for listening to the level wobble as the two taps cross (a 440 Hz
-// sustained tone, and the standard phrase), at +7 and +12 semitones forward (Modify 89% and
-// 99%, the middle of those steps). Hidden; writes to TL_RENDER_DIR.
+// sustained tone, and the standard phrase), at +7 and +12 semitones forward (Modify 79% and
+// 98%, inside those steps). Hidden; writes to TL_RENDER_DIR.
 TEST_CASE ("Render listening WAVs of Slip at short Time", "[.render-slip]")
 {
     const auto* directory = std::getenv ("TL_RENDER_DIR");
@@ -679,7 +679,7 @@ TEST_CASE ("Render listening WAVs of Slip at short Time", "[.render-slip]")
     };
     const std::vector<Source> sources { { "tone", tone }, { "phrase", join (phrase (3.0), silence (2.0)) } };
     for (const auto& source : sources)
-        for (const auto& [shift, modify] : { std::pair { "plus7", 89.0f }, std::pair { "plus12", 99.0f } })
+        for (const auto& [shift, modify] : { std::pair { "plus7", 79.0f }, std::pair { "plus12", 98.0f } })
         {
             PluginProcessor processor;
             set (processor, param::mix.id, 100.0f);
