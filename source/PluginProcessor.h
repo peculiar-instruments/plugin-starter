@@ -111,9 +111,11 @@ private:
     dsp::OutputGain inputTrim;   // the same ramped gain, at the input
     std::atomic<float> inputPeak { 0.0f };
     engine::MidiLearn learn;
+#if TIMELOOPER_TUNING
     // Reset Knobs and the knobs it resets (listening build), found once for the audio thread.
     juce::RangedAudioParameter* reverbReset = nullptr;
     std::array<juce::RangedAudioParameter*, 5> reverbKnobs {};
+#endif
     ReverbPresets reverbPresets;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
