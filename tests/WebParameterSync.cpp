@@ -172,6 +172,44 @@ TEST_CASE ("UI sync: a move made on the page is not sent back to it", "[ui][sync
     CHECK (sync.sendFrame() == 1);
 }
 
+TEST_CASE ("UI sync: clicking the selected Loop Mode, then MIDI moving it away and back, leaves the page on the final value", "[ui][sync][midi]")
+{
+    PluginProcessor processor;
+    processor.prepareToPlay (48000.0, 64);
+    Page page;
+    WebParameterSync sync;
+    linkAll (sync, processor, page);
+    std::size_t index = 0;
+    for (auto* p : processor.getParameters())
+    {
+        if (dynamic_cast<juce::RangedAudioParameter*> (p)->getParameterID() == "proto_loop_mode")
+            break;
+        ++index;
+    }
+    auto& mode = parameter (processor, "proto_loop_mode");
+    const auto selected = mode.convertFrom0to1 (mode.getValue());
+
+    const auto cc = [&] (int value) {   // CC23, the pedal's Loop Mode switch: 0-1 / 2 / >2
+        juce::AudioBuffer<float> audio (2, 64);
+        audio.clear();
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 23, value), 0);
+        processor.processBlock (audio, midi);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+    };
+
+    sync.setFromPage (index, selected);   // a click on the position already selected
+    sync.sendFrame();
+    const auto away = mode.getValue() < 0.5f ? 127 : 0;
+    cc (away);
+    CHECK (sync.sendFrame() == 1);
+    REQUIRE_FALSE (juce::approximatelyEqual (page.last["proto_loop_mode"], selected));
+    cc (mode.convertTo0to1 (selected) < 0.25f ? 0 : mode.convertTo0to1 (selected) < 0.75f ? 2 : 127);
+    REQUIRE (mode.convertFrom0to1 (mode.getValue()) == Catch::Approx (selected));
+    sync.sendFrame();
+    CHECK (page.last["proto_loop_mode"] == Catch::Approx (selected));
+}
+
 TEST_CASE ("UI sync: a MIDI flood moving every mapped control sends each at most once a frame", "[ui][sync][midi]")
 {
     PluginProcessor processor;

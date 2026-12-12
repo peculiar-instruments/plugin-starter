@@ -66,14 +66,16 @@ public:
     // The page moved a control: these change the parameter, with gestures.
     void beginGesture (std::size_t index) { entries[index]->attachment->beginGesture(); }
     void endGesture (std::size_t index) { entries[index]->attachment->endGesture(); }
+    // fromPage is noted only for a real change: setting the value a control already has calls
+    // nothing back, so a note left behind would later swallow a MIDI move back to that value.
     void setFromPage (std::size_t index, float value)
     {
-        entries[index]->fromPage = value;
+        notePageValue (*entries[index], value);
         entries[index]->attachment->setValueAsPartOfGesture (value);
     }
     void setFromPageAsGesture (std::size_t index, float value)
     {
-        entries[index]->fromPage = value;
+        notePageValue (*entries[index], value);
         entries[index]->attachment->setValueAsCompleteGesture (value);
     }
 
@@ -124,6 +126,12 @@ private:
         bool dirty = false;
         std::optional<float> fromPage;
     };
+
+    static void notePageValue (Entry& entry, float value)
+    {
+        if (!juce::approximatelyEqual (entry.parameter->convertFrom0to1 (entry.parameter->getValue()), value))
+            entry.fromPage = value;
+    }
 
     struct Link
     {
