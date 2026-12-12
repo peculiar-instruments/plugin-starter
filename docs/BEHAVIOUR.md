@@ -70,13 +70,13 @@ v1 matches the reference pedal's behaviour, described from its public user manua
   - Overdub (`"reaction": "momentary"` in the map): on while held, value >= 64 on, < 64 off.
   - trigger (Reset Knobs): fires on a value >= 64; the release is ignored.
   - choice: the pedal's 3-way switches (CC21 Wet Mode, CC22 Routing, CC23 Loop Mode, CC32 Spread On, marked `"values": "pedal"`) take the pedal's values 0-1 / 2 / >2, and a button press (127 after 0) steps to the next position and wraps; put them on buttons, since an encoder sweep jumps straight to position 3. Rev Algo and Type split 0-127 evenly between their positions. Clock is a choice on the controller but reacts as continuous (`"reaction": "continuous"` in the map): 0-127 across the full range, rounded to the 11 steps unless Smooth is on, so Ramping and hand sweeps glide with Smooth on.
-- [ ] **Pickup**: after project or preset load, a mapped control waits until the hardware passes its current value.
+- [x] **No pickup** (decided 2026-12-12): a mapped control jumps to the incoming CC value, after a project or preset load too. There is no catch-up.
 - [ ] Mappings saved with the project state, schema-versioned (rule 13).
 - [ ] Realtime: CCs are applied on the audio thread inside processBlock from lock-free tables, with no gestures, so a VST3 host hears them through that process call (the 2026-12-12 Bitwig hang, docs/MIDI.md) (rules 3, 11).
 - [x] Listens on all 16 MIDI channels (the UC4 setup sends on channel 16); the host decides what MIDI reaches the plugin.
 - [ ] Needs MIDI input: AU type `aumf` instead of `aufx` (decided 2026-12-08, replaces the #7 choice).
 - [ ] **Host checks before the AU identity freezes:** Logic: normal audio insert works; MIDI reaches the plugin by at least one documented route (instrument slot plus side chain, or the insert's MIDI source if offered); mappings persist after save and reopen. Live: MIDI routed to the VST3 reaches it; mapped controls automate. Working routing written up for users in [MIDI.md](MIDI.md).
-- [ ] **Tests:** a CC flood (queue full) drops or coalesces values without blocking or losing the latest one; changing a mapping while CCs arrive is safe; pickup works on stepped and switch controls, not just knobs.
+- [ ] **Tests:** a CC flood (queue full) drops or coalesces values without blocking or losing the latest one; changing a mapping while CCs arrive is safe.
 
 ## Hardware-only, replaced by host features
 

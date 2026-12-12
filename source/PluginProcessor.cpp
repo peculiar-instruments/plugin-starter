@@ -593,7 +593,6 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
             xml->removeChildElement (map, true);
         }
         learn.replace (mappings);
-        learn.startPickup();
 
         // Drop parameters this build doesn't know, so they aren't saved again.
         for (auto* child = xml->getFirstChildElement(); child != nullptr;)

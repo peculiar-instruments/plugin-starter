@@ -1,6 +1,6 @@
 // MIDI learn (BEHAVIOUR.md "MIDI control"): right-click a control, move a hardware control,
 // mapped. One armed at a time, first CC wins, cancel, re-learn replaces, forget and forget
-// all, one CC on several controls, saved with the project, pickup after a load, and safe
+// all, one CC on several controls, saved with the project, controls jump to the hardware after a load (no pickup), and safe
 // under a CC flood and while mappings change.
 
 #include <PluginProcessor.h>
@@ -255,7 +255,7 @@ TEST_CASE ("MIDI learn: changing mappings while CCs arrive is safe", "[midi]")
     }
 }
 
-TEST_CASE ("MIDI learn: mappings are saved with the project, and controls pick up after a load", "[midi][state]")
+TEST_CASE ("MIDI learn: mappings are saved with the project, and controls jump to the hardware after a load", "[midi][state]")
 {
     juce::MemoryBlock state;
     {
@@ -283,20 +283,13 @@ TEST_CASE ("MIDI learn: mappings are saved with the project, and controls pick u
     CHECK (mappingsOf (p, "proto_wet_freeze")[0].toString() == "CC 24");
     REQUIRE (value (p, "proto_wet_time") == Catch::Approx (0.5f));
 
-    // Pickup: the knob is at 50%; the hardware at 10% doesn't move it, nor does 30%.
+    // No pickup: the knob at 50% jumps to the hardware's 10% at once, and follows it.
     send (p, { { 1, 21, 13 } });
-    send (p, { { 1, 21, 38 } });
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (0.5f));
-    // Passing 50% picks it up; from then on it follows.
+    CHECK (value (p, "proto_wet_time") == Catch::Approx (13.0f / 127.0f));
     send (p, { { 1, 21, 70 } });
     CHECK (value (p, "proto_wet_time") == Catch::Approx (70.0f / 127.0f));
-    send (p, { { 1, 21, 20 } });
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (20.0f / 127.0f));
 
-    // A switch picks up when the hardware reaches its position.
-    send (p, { { 1, 23, 0 } });
-    CHECK (value (p, "proto_wet_mode") == Catch::Approx (0.5f));
-    send (p, { { 1, 23, 2 } });
+    // A switch jumps to the hardware's position too.
     send (p, { { 1, 23, 0 } });
     CHECK (value (p, "proto_wet_mode") == Catch::Approx (0.0f));
 

@@ -45,9 +45,9 @@ constexpr int midiControllerOf (int slot) noexcept { return slot % midiControlle
 // project loads, the same control on several controller pages).
 enum class MidiTarget
 {
-    continuous,   // knobs: 0..127 across the range; picks up after a load
+    continuous,   // knobs: 0..127 across the range; jumps to the incoming value
     switch3,      // the pedal's 3-way switches: its values 0-1 / 2 / >2, or a button press steps and wraps
-    choice,       // other named positions: 0..127 split evenly; picks up after a load
+    choice,       // other named positions: 0..127 split evenly
     toggle,       // flips on each press (the value crossing from below 64 to 64 or above); the release is ignored
     momentary,    // on while held: >= 64 on, < 64 off (Overdub)
     trigger       // fires on a value >= 64; the release is ignored
@@ -171,13 +171,6 @@ public:
         publishLocked();
     }
 
-    // After a project or preset loads, mapped knobs and switches wait until the hardware
-    // reaches their saved value before they follow it, so nothing jumps.
-    void startPickup() noexcept
-    {
-        pickup.store (targets.size() == maxControls ? ~std::uint64_t { 0 } : (std::uint64_t { 1 } << targets.size()) - 1, std::memory_order_release);
-    }
-
     // Whether a control has a learned mapping (and so its default is off).
     bool learned (int target) const
     {
@@ -232,7 +225,6 @@ private:
     {
         std::erase_if (mappings, [&] (const Mapping& m) { return m.target == target; });
         mappings.push_back ({ slot, target });
-        pickup.fetch_and (~bit (target), std::memory_order_acq_rel);
         publishLocked();
     }
 
@@ -251,9 +243,6 @@ private:
         learnedTargets.store (controls, std::memory_order_release);
     }
 
-    bool waitingForPickup (int target) const noexcept { return (pickup.load (std::memory_order_acquire) & bit (target)) != 0; }
-    void pickedUp (int target) noexcept { pickup.fetch_and (~bit (target), std::memory_order_acq_rel); }
-
     template <typename Current, typename Set>
     void move (int target, int value, int before, Current& current, Set& set) noexcept
     {
@@ -262,55 +251,27 @@ private:
         switch (control.kind)
         {
             case MidiTarget::continuous:
-            {
-                const auto goal = static_cast<float> (value) / 127.0f;
-                if (waitingForPickup (target))
-                {
-                    // Picked up once the hardware is within a step of the value or has
-                    // just passed it.
-                    const auto from = static_cast<float> (before) / 127.0f;
-                    const auto close = std::abs (goal - now) <= 1.0f / 127.0f + 1.0e-4f;
-                    const auto crossed = (from - now) * (goal - now) <= 0.0f && before != value;
-                    if (!close && !crossed)
-                        return;
-                    pickedUp (target);
-                }
-                set (target, goal);
+                set (target, static_cast<float> (value) / 127.0f);
                 return;
-            }
             case MidiTarget::switch3:
             {
                 const auto position = std::clamp (static_cast<int> (std::lround (now * 2.0f)), 0, 2);
                 if (before == 0 && value == 127)
                 {
                     // A button press steps to the next position and wraps.
-                    pickedUp (target);
                     set (target, static_cast<float> ((position + 1) % 3) / 2.0f);
                     return;
                 }
                 if (before == 127 && value == 0)
                     return;   // a button's release
                 const auto goal = value <= 1 ? 0 : value == 2 ? 1 : 2;
-                if (waitingForPickup (target))
-                {
-                    if (goal != position)
-                        return;
-                    pickedUp (target);
-                }
                 set (target, static_cast<float> (goal) / 2.0f);
                 return;
             }
             case MidiTarget::choice:
             {
                 const auto steps = std::max (control.steps, 2);
-                const auto position = std::clamp (static_cast<int> (std::lround (now * static_cast<float> (steps - 1))), 0, steps - 1);
                 const auto goal = std::min (value * steps / 128, steps - 1);
-                if (waitingForPickup (target))
-                {
-                    if (goal != position)
-                        return;
-                    pickedUp (target);
-                }
                 set (target, static_cast<float> (goal) / static_cast<float> (steps - 1));
                 return;
             }
@@ -334,7 +295,6 @@ private:
     // Shared, lock-free.
     std::array<std::atomic<std::uint64_t>, midiSlots> learnedMask {};
     std::atomic<std::uint64_t> learnedTargets { 0 };
-    std::atomic<std::uint64_t> pickup { 0 };
     std::atomic<int> armedSlot { notArmed };   // notArmed, waitingForCc, or the CC caught
 
     // Audio thread only: each CC's last value, to tell a button press from a turn.
