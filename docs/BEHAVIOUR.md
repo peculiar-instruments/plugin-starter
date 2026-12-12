@@ -40,12 +40,13 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 ## Loop channel
 
 - [ ] **Always listening** (pp. 28-29): while the looper is off it keeps capturing the input plus the wet output; turning it on plays what just happened.
-- [ ] States: capturing, playing, overdubbing. Overdub records the **dry** input only (pp. 29, 31). Loop on, overdub and clear are automatable parameters (rule 11).
+- [ ] States: capturing, playing, overdubbing. Overdub records the **dry** input only (pp. 29, 31). Loop on and overdub are automatable parameters (rule 11).
 - [ ] Loop length comes from Clock: a fixed clock-sample window (about 64,000 clock samples, so ~1 s at 64 kHz to ~32 s at 2 kHz; inferred in #8). Length option: half or full (p. 17).
 - [ ] No clicks at loop boundaries or grain wraps (crossfade).
 - [ ] **Env** (pp. 32-33): Length = slice size; Modify = sensitivity; repeats the current slice while sound is detected.
 - [ ] **Tape** (pp. 32-33): Length shortens the loop; Modify = speed and direction, 0.5x / 1x / 2x / 4x forward or reverse (MIDI p. 8). Pitch follows speed.
 - [ ] **Stretch** (pp. 34-35): Length = slice size; Modify = stretch none / 1.5x / 2x / 4x / stalled, forward or reverse, without pitch change. Granular first is fine, with no added latency (rule 10).
+- [ ] **Open:** a possible click when the Looper resumes. thegdyne listens for it first; not being fixed yet.
 
 ## Routing, mix, stereo
 
@@ -77,6 +78,7 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 - [ ] Needs MIDI input: AU type `aumf` instead of `aufx` (decided 2026-12-08, replaces the #7 choice).
 - [ ] **Host checks before the AU identity freezes:** Logic: normal audio insert works; MIDI reaches the plugin by at least one documented route (instrument slot plus side chain, or the insert's MIDI source if offered); mappings persist after save and reopen. Live: MIDI routed to the VST3 reaches it; mapped controls automate. Working routing written up for users in [MIDI.md](MIDI.md).
 - [ ] **Tests:** a CC flood (queue full) drops or coalesces values without blocking or losing the latest one; changing a mapping while CCs arrive is safe.
+- [ ] **Open, decide before v1:** toggles (which flip on each press) versus CC automation from the Hapax.
 
 ## Hardware-only, replaced by host features
 

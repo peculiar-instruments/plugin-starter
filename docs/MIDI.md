@@ -48,6 +48,12 @@ The tested chain was a Faderfox UC4 through a Hapax and a MOTU M6.
 
 ## Logic (macOS)
 
-Time Looper's AU is a MIDI-controlled effect (`aumf`). MIDI learn worked in Logic.
+Time Looper's AU is a MIDI-controlled effect (`aumf`). Logic works with v1-prototype built by `scripts/build-local.sh`:
 
-**TODO (thegdyne):** write the exact steps after checking them in Logic: which track type and slot to use, how audio is fed in (side chain), how MIDI reaches the plugin, and whether mappings persist after save and reopen.
+1. Make a Software Instrument track.
+2. In its instrument slot, choose AU MIDI-controlled Effects, then Time Looper.
+3. Feed it audio through the Side Chain menu.
+
+MIDI learn worked in Logic.
+
+**Still to check:** whether mappings persist after saving and reopening the project.

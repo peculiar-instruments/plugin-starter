@@ -293,7 +293,7 @@ TEST_CASE ("MIDI learn: mappings are saved with the project, and controls jump t
     send (p, { { 1, 23, 0 } });
     CHECK (value (p, "proto_wet_mode") == Catch::Approx (0.0f));
 
-    // On/off controls need no pickup: they follow the value.
+    // A toggle flips on each press (a value crossing up to 64 or above): Freeze was off, so it turns on.
     send (p, { { 1, 24, 127 } });
     CHECK (value (p, "proto_wet_freeze") > 0.5f);
 
