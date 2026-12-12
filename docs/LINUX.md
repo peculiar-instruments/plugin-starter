@@ -5,41 +5,29 @@
 - WebKitGTK 4.1 runtime for the panel: `webkit2gtk4.1` (Fedora) or `libwebkit2gtk-4.1-0` (Ubuntu, Mint). Without it the plugin runs but the panel is blank
 - GTK 3
 
-## Build (any Linux box with podman)
+## Building and testing: the scripts, and only the scripts
 
-    podman build -t time-looper-build -f packaging/linux/Containerfile packaging/linux
-    mkdir -p ~/.cache/ccache-time-looper
-    podman run --rm --userns=keep-id -e HOME=/tmp -e CCACHE_DIR=/ccache -v ~/.cache/ccache-time-looper:/ccache:Z -v "$PWD":/src:Z time-looper-build ./packaging/linux/build-deb.sh
+Everything runs in the `time-looper-build` container (packaging/linux/Containerfile) through these scripts. Never call `podman` on the repo directly, and never start a second container on it by hand: `scripts/run-in-container.sh` mounts the repo with a shared SELinux label (`:z`; `:Z` let two containers relabel it under each other on 2026-12-12), keeps the compiler cache in `~/.cache/ccache-time-looper`, and makes a second run wait on `build-linux/.lock`.
 
-The compiler cache in `~/.cache/ccache-time-looper` means files that have not changed are never compiled again, even in a new build folder.
+| Script | What it does | When |
+|---|---|---|
+| `scripts/quick-vst3.sh [tag]` | Incremental Release VST3 and Tests in `build-linux`, then only the tests for the tag (default `[midi]`). Under 2 minutes for a one-file change | Every change while iterating |
+| `scripts/install.sh` | Installs the VST3 on the synth box and checks its sha256 matches the build | After quick-vst3.sh or release.sh |
+| `scripts/full-test.sh` | Every suite: Release tuning on (`build-linux`), Release tuning off (`build-linux-notuning`), Debug (`build-linux-debug`) | Once before each commit |
+| `scripts/release.sh` | The .deb (Standalone and VST3) and the VST3 tarball; tuning knobs on unless `TIMELOOPER_TUNING=OFF` | For a package |
+| `scripts/run-in-container.sh <command>` | Anything else in the container, e.g. `scripts/run-in-container.sh ./build-linux/Tests "[.write-controls-doc]"` | |
 
-Outputs in `build-linux/`:
+While iterating use quick-vst3.sh only; never the full Debug suite. The first run of full-test.sh, or of release.sh, builds each new folder from scratch and takes a while; after that only what changed compiles.
+
+Outputs in `build-linux/` (or `build-linux-notuning/`):
 - `deb/time-looper_<version>_amd64.deb`: Standalone and VST3 for Ubuntu and Mint
 - `time-looper-<version>-vst3-linux.tar.gz`: the VST3 bundle on its own
 
-## Tests (same container)
+The editor test opens the real window and WebView and floods it with MIDI CCs, so it needs a display and is left out of normal runs:
 
-    podman run --rm --userns=keep-id -e HOME=/tmp -v "$PWD":/src:Z -w /src time-looper-build bash -c 'CC=clang CXX=clang++ cmake -B Builds/linux-tests -G Ninja -DCMAKE_BUILD_TYPE=Release . && cmake --build Builds/linux-tests --target Tests && ./Builds/linux-tests/Tests'
+    scripts/run-in-container.sh xvfb-run -a ./build-linux/Tests "[.editor]"
 
-Add `-DTIMELOOPER_TUNING=ON` to the first `cmake` to test the listening build's tuning knobs too.
-
-The editor test opens the real window and WebView and floods it with MIDI CCs, so it needs a display and is left out of normal runs. Run it after building as above (rebuild the image first if it predates `xvfb` in the Containerfile):
-
-    podman run --rm --userns=keep-id -e HOME=/tmp -v "$PWD":/src:Z -w /src time-looper-build xvfb-run -a ./Builds/linux-tests/Tests "[.editor]"
-
-Run one container at a time on the folder: `:Z` relabels it for the newest container, and a container already running can lose access to the files.
-
-## Quick loop while changing code
-
-    scripts/quick-vst3.sh
-
-Builds only the VST3 and the tests in `build-linux` (incremental, Release, cached), runs the MIDI, UI sync and thread tests, and installs the VST3 on the synth box. Give other test tags, host and user as arguments: `scripts/quick-vst3.sh "[midi]" synth synth`. Run the full suites before committing.
-
-## Install the VST3 on another machine
-
-    packaging/linux/install-vst3.sh <ssh host> [user]
-
-Copies the bundle to `~<user>/.vst3` on that host (default user `synth`) and prints its sha256 next to the local build's, so you can check they match.
+`packaging/linux/install-vst3.sh <ssh host> [user]` installs on another machine (install.sh calls it for the synth box).
 
 ## Bitwig
 1. Settings > Locations > Plug-in Locations: `~/.vst3` listed and ticked, then rescan
@@ -47,4 +35,4 @@ Copies the bundle to `~<user>/.vst3` on that host (default user `synth`) and pri
 3. Browser: search Time Looper, drop it on an audio track or after an instrument
 
 ## Why the build script edits JUCE
-JUCE opens WebKit and GTK by their development file names (`libwebkit2gtk-4.1.so`), which only exist when the `-dev` packages are installed. `build-deb.sh` switches those to the runtime names (`.so.0`) for the build and puts the JUCE file back afterwards, so the submodule stays clean.
+JUCE opens WebKit and GTK by their development file names (`libwebkit2gtk-4.1.so`), which only exist when the `-dev` packages are installed. `scripts/container/cmake-build.sh` switches those to the runtime names (`.so.0`) for the build and puts the JUCE file back afterwards, so the submodule stays clean.

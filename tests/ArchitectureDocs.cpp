@@ -7,7 +7,7 @@
 
 // docs/CONTROLS.md is generated from the plugin: every parameter, its range, default and
 // what its readout says in real units across the knob. Write it with
-//   ./Builds/review/Tests "[.write-controls-doc]"
+//   scripts/run-in-container.sh ./build-linux/Tests "[.write-controls-doc]"
 // (the listening build, so the listening-only controls are in it too). Run it when you want
 // a fresh copy; nothing checks it in between.
 #if TIMELOOPER_TUNING
@@ -79,7 +79,7 @@ std::string controlsDoc()
     std::ostringstream out;
     out << "# Controls reference\n\n"
         << "**Generated from the plugin. Do not edit by hand.** It is regenerated when someone runs this, not on every build, so it can be behind the code:\n\n"
-        << "```bash\n./Builds/review/Tests \"[.write-controls-doc]\"\n```\n\n"
+        << "```bash\nscripts/run-in-container.sh ./build-linux/Tests \"[.write-controls-doc]\"\n```\n\n"
         << "How the signal path works: [ARCHITECTURE.md](ARCHITECTURE.md).\n\n"
         << "Readouts are what the plugin shows under the knob, at the default settings (Clock at its top step) unless the row says otherwise. "
         << "\"Listening build\" controls are only in the `TIMELOOPER_TUNING` build.\n\n";

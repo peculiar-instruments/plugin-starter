@@ -35,9 +35,15 @@ The tested chain was a Faderfox UC4 through a Hapax and a MOTU M6.
 
 **Host mapping works and is the reliable path today:** on the device, right-click a parameter > Map to Controller or Key, then move the hardware control.
 
-**To feed audio into Time Looper and also give it MIDI:** use an instrument track with input `M6 MIDI 1` and monitor On. Put an Audio Receiver first in its chain (source: the audio track you want, Pre), and Time Looper after it. Audio tracks get no MIDI.
+**Test MIDI on instrument tracks only.** Use an instrument track with input `M6 MIDI 1` (or All ins) and monitor On; in the track's input, channel 16, then Same. Audio tracks in Bitwig get no MIDI, so a test there shows nothing.
 
-**Known issue:** on 2026-12-12 the plugin's own MIDI learn received no CCs in Bitwig, in VST3 or CLAP, even on an instrument track with input `M6 MIDI 1` and monitor On. The default CC map depends on the same input, so expect it not to work there either until this is solved. The cause is not proven; the likely one is the Generic controller not passing CCs on to the track. Use host mapping until then.
+**To loop another track and also give Time Looper MIDI:** on that instrument track, put an Audio Receiver first in the chain (source: the audio track you want, Pre), then Time Looper.
+
+**"Hung while processing audio"** means the plug-in's audio thread stalled and Bitwig killed the plug-in host. Check Bitwig's `engine.log` for what it reported.
+
+**Hang, 2026-12-12 (fix waiting for the hardware test):** the minimal repro was Time Looper alone on an instrument track straight after Polymer, with no Audio Receiver, no learned mappings and no modulators. UC4 encoder 1 (CC 14) moved Time, then Bitwig reported the plug-in "hung while processing audio" and killed it. The plugin applied CCs on the message thread, and JUCE's VST3 wrapper called Bitwig's edit methods while holding the parameter's listener lock; the audio thread then waited for that lock while Bitwig waited for the audio thread. The fix applies CCs on the audio thread inside the process call, with no gestures, so they reach Bitwig through that call's output parameter changes. Moving Time with the mouse in Bitwig never hung. Dragging Time in the plug-in's own window may hang the same way; not yet tested.
+
+**Not retested:** on 2026-12-12 MIDI learn received no CCs in Bitwig, in VST3 or CLAP. The default map does receive CCs (CC 14 moved Time), so retest learn on an instrument track as above.
 
 ## Logic (macOS)
 

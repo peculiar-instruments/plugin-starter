@@ -3,7 +3,7 @@
 **Generated from the plugin. Do not edit by hand.** It is regenerated when someone runs this, not on every build, so it can be behind the code:
 
 ```bash
-./Builds/review/Tests "[.write-controls-doc]"
+scripts/run-in-container.sh ./build-linux/Tests "[.write-controls-doc]"
 ```
 
 How the signal path works: [ARCHITECTURE.md](ARCHITECTURE.md).

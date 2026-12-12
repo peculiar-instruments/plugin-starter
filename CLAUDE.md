@@ -60,6 +60,15 @@ ctest --test-dir Builds --verbose --output-on-failure
 
 For faster builds, add Ninja: `cmake -B Builds -G Ninja -DCMAKE_BUILD_TYPE=Debug`
 
+### Linux (the build container)
+
+On Linux everything builds and runs through the scripts in `scripts/` (docs/LINUX.md). Never call `podman` directly and never start a second container on the repo by hand; `scripts/run-in-container.sh` is the only way in.
+
+- While iterating: `scripts/quick-vst3.sh [tag]` (incremental VST3 plus the tests for one tag, default `[midi]`), then `scripts/install.sh`. Never the full Debug suite while iterating.
+- Once before each commit: `scripts/full-test.sh` (Release tuning on, Release tuning off, Debug).
+- A package: `scripts/release.sh`.
+- Tell the user before any step expected to take over 2 minutes, with the estimate.
+
 On macOS for universal binary: `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`
 
 ## Project Structure
@@ -107,7 +116,7 @@ Version is read from the `VERSION` file in project root.
 
 ## Architecture Doc
 
-When a change alters the signal path, the Clock, or what a control does (a new stage, routing, a mode, Freeze, Loop or Overdub behaviour), update `docs/ARCHITECTURE.md` on the same branch. It describes only what the code does, literally. `docs/CONTROLS.md` is generated: run `./Builds/review/Tests "[.write-controls-doc]"` before a PR if parameters or readouts changed.
+When a change alters the signal path, the Clock, or what a control does (a new stage, routing, a mode, Freeze, Loop or Overdub behaviour), update `docs/ARCHITECTURE.md` on the same branch. It describes only what the code does, literally. `docs/CONTROLS.md` is generated: run `scripts/run-in-container.sh ./build-linux/Tests "[.write-controls-doc]"` before a PR if parameters or readouts changed.
 
 ## Code Quality
 
@@ -130,6 +139,8 @@ To communicate between them:
 - **Simple values**: Use `std::atomic` or JUCE's `AudioParameterFloat`/`AudioParameterBool` (which are atomic under the hood)
 - **Larger data**: Use a lock-free queue (e.g. `moodycamel::ReaderWriterQueue`) to pass data from message → audio thread
 - **Audio → UI updates**: Use `juce::AsyncUpdater` or `juce::Timer` on the message thread to poll state — never call UI code from the audio thread
+
+**MIDI-driven parameter changes** (rule from the Bitwig hang, 12 Dec 2026) are applied on the audio thread, inside processBlock, with no gestures. Never call `setValueNotifyingHost` or begin/endChangeGesture from a timer for MIDI: from the message thread, JUCE's VST3 wrapper calls the host's edit methods while holding the parameter's listener lock, and the audio thread waiting on that lock deadlocked Bitwig.
 
 ## Realtime Safety
 
