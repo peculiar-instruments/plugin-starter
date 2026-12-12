@@ -40,13 +40,16 @@ constexpr int midiChannelOf (int slot) noexcept { return slot / midiControllers;
 constexpr int midiControllerOf (int slot) noexcept { return slot % midiControllers; }
 
 // How a CC moves each kind of control. Set by the kind in midi/midi-map.json (decided with
-// thegdyne 2026-12-09/10, revised 2026-12-12 for the UC4: toggles follow the value).
+// thegdyne 2026-12-09/10). Toggles flip on each press again since 2026-12-12: following the
+// value drifted out of step with the controller (defaults that start on, mouse changes,
+// project loads, the same control on several controller pages).
 enum class MidiTarget
 {
     continuous,   // knobs: 0..127 across the range; picks up after a load
     switch3,      // the pedal's 3-way switches: its values 0-1 / 2 / >2, or a button press steps and wraps
     choice,       // other named positions: 0..127 split evenly; picks up after a load
-    toggle,       // on/off following the value: >= 64 on, < 64 off (Overdub: on while held)
+    toggle,       // flips on each press (the value crossing from below 64 to 64 or above); the release is ignored
+    momentary,    // on while held: >= 64 on, < 64 off (Overdub)
     trigger       // fires on a value >= 64; the release is ignored
 };
 
@@ -312,6 +315,10 @@ private:
                 return;
             }
             case MidiTarget::toggle:
+                if (value >= 64 && before < 64)
+                    set (target, now >= 0.5f ? 0.0f : 1.0f);
+                return;
+            case MidiTarget::momentary:
                 set (target, value >= 64 ? 1.0f : 0.0f);
                 return;
             case MidiTarget::trigger:

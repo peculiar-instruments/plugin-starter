@@ -133,7 +133,7 @@ TEST_CASE ("MIDI learn: one CC can drive several controls", "[midi]")
     CHECK (value (p, "proto_mix") == Catch::Approx (1.0f));
 }
 
-TEST_CASE ("MIDI learn: on/off controls follow the value (a toggle-mode button)", "[midi]")
+TEST_CASE ("MIDI learn: on/off controls flip on each press", "[midi]")
 {
     Fixture f;
     auto& p = f.processor;
@@ -144,9 +144,9 @@ TEST_CASE ("MIDI learn: on/off controls follow the value (a toggle-mode button)"
 
     send (p, { { 1, 40, 127 } });
     CHECK (value (p, "proto_wet_freeze") > 0.5f);
-    send (p, { { 1, 40, 127 } });                  // on again: stays on
+    send (p, { { 1, 40, 0 } });                    // release: stays on
     CHECK (value (p, "proto_wet_freeze") > 0.5f);
-    send (p, { { 1, 40, 0 } });
+    send (p, { { 1, 40, 127 }, { 1, 40, 0 } });
     CHECK (value (p, "proto_wet_freeze") < 0.5f);
 }
 

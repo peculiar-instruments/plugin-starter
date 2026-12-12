@@ -60,12 +60,13 @@ function(timelooper_midi_map target json outdir)
         endif()
 
         # What the plugin does, when it differs from the kind uc4ctl lays out (Clock: a
-        # choice on the controller, swept continuously so Smooth works).
+        # choice on the controller, swept continuously so Smooth works; Overdub: a toggle
+        # that is on only while the button is held).
         string(JSON reaction ERROR_VARIABLE err GET "${entry}" reaction)
         if(err)
             set(reaction "kind")
-        elseif(NOT reaction STREQUAL "continuous" OR NOT kind STREQUAL "choice")
-            message(FATAL_ERROR "${where}: \"reaction\" may only be \"continuous\", on a choice")
+        elseif(NOT (reaction STREQUAL "continuous" AND kind STREQUAL "choice") AND NOT (reaction STREQUAL "momentary" AND kind STREQUAL "toggle"))
+            message(FATAL_ERROR "${where}: \"reaction\" may only be \"continuous\" on a choice, or \"momentary\" on a toggle")
         endif()
 
         string(JSON tuning ERROR_VARIABLE err GET "${entry}" tuning)

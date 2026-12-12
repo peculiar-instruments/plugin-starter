@@ -35,7 +35,7 @@
     { "id": "proto_wet_on", "name": "Wet", "kind": "toggle", "cc": 102, "source": "pedal" },
     { "id": "proto_loop_on", "name": "Loop", "kind": "toggle", "cc": 103, "source": "pedal" },
     { "id": "proto_wet_freeze", "name": "Freeze", "kind": "toggle", "cc": 105, "source": "pedal" },
-    { "id": "proto_loop_overdub", "name": "Overdub", "kind": "toggle", "cc": 106, "source": "pedal" },
+    { "id": "proto_loop_overdub", "name": "Overdub", "kind": "toggle", "cc": 106, "source": "pedal", "reaction": "momentary" },
     { "id": "proto_tune_fade_floor", "name": "Fade Floor", "kind": "continuous", "cc": 88, "source": "assigned", "tuning": true },
     { "id": "proto_tune_reverb", "name": "Rev Algo", "kind": "choice", "options": ["8-line", "4-line", "Dattorro", "Diff FDN"], "cc": 89, "source": "assigned", "tuning": true },
     { "id": "proto_tune_rv_type", "name": "Type", "kind": "choice", "options": ["Pedal", "Room", "Chamber", "Hall", "Plate", "Spring", "Shimmer"], "cc": 90, "source": "assigned", "tuning": true },

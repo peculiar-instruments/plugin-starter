@@ -11,7 +11,8 @@ How a CC moves each kind of control:
 | Kind | Reaction |
 |---|---|
 | continuous (knobs) | 0-127 across the full range |
-| toggle (on/off) | 64 or more is on, below 64 is off. Use a toggle-mode button to flip it. On a momentary button it is on only while held: Overdub on a momentary button is hold to overdub |
+| toggle (on/off) | Flips on each press: a value crossing from below 64 to 64 or above. The release is ignored. Use momentary buttons (127 on press, 0 on release); a toggle-mode button flips it only every second press |
+| Overdub (CC106) | On while held: 64 or more is on, below 64 is off. Use a momentary button: hold to overdub |
 | trigger (Reset Knobs) | Fires on 64 or more; the release is ignored |
 | choice, pedal 3-way switches (Wet Mode CC21, Routing CC22, Loop Mode CC23, Spread On CC32) | The pedal's values: 0-1 first position, 2 middle, 3 and up last. A button press (127 after 0) steps to the next position and wraps. Put these on buttons, not encoders |
 | Clock (CC18) | 0-127 across the full range: the 11 steps with Smooth off, a continuous sweep with Smooth on |

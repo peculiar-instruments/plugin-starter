@@ -130,26 +130,49 @@ TEST_CASE ("MIDI map: continuous controls follow 0-127 across the range", "[midi
     }
 }
 
-TEST_CASE ("MIDI map: toggles follow the value, 64 and up on, below 64 off", "[midi][midimap]")
+TEST_CASE ("MIDI map: toggles flip on each press (crossing up to 64); the release is ignored", "[midi][midimap]")
 {
     Fixture f;
     auto& p = f.processor;
     const auto cc = ccOf ("proto_wet_freeze");
     REQUIRE (value (p, "proto_wet_freeze") < 0.5f);
-    for (const auto& [v, on] : { std::pair { 127, true }, std::pair { 127, true }, std::pair { 0, false }, std::pair { 0, false },
-                                 std::pair { 64, true }, std::pair { 63, false } })
+    // Momentary presses: 127 then 0. Repeats without a release, and values below 64, do nothing.
+    for (const auto& [v, on] : { std::pair { 127, true }, std::pair { 0, true }, std::pair { 127, false }, std::pair { 127, false },
+                                 std::pair { 0, false }, std::pair { 63, false }, std::pair { 64, true }, std::pair { 100, true },
+                                 std::pair { 63, true }, std::pair { 64, false } })
     {
         send (p, { { 1, cc, v } });
         CAPTURE (v);
         CHECK ((value (p, "proto_wet_freeze") > 0.5f) == on);
     }
+}
 
-    // Overdub is a toggle too: a momentary button (127, then 0) is hold to overdub.
+TEST_CASE ("MIDI map: a press flips whatever state the control is in", "[midi][midimap]")
+{
+    // Wet starts on; a mouse click or a project load can change any toggle. The controller
+    // never has to agree with it: the next press flips it from there.
+    Fixture f;
+    auto& p = f.processor;
+    const auto cc = ccOf ("proto_wet_on");
+    REQUIRE (value (p, "proto_wet_on") > 0.5f);
+    send (p, { { 16, cc, 127 }, { 16, cc, 0 } });
+    CHECK (value (p, "proto_wet_on") < 0.5f);
+    parameter (p, "proto_wet_on").setValueNotifyingHost (1.0f);   // the mouse turns it back on
+    send (p, { { 16, cc, 127 }, { 16, cc, 0 } });
+    CHECK (value (p, "proto_wet_on") < 0.5f);
+}
+
+TEST_CASE ("MIDI map: Overdub is on only while held", "[midi][midimap]")
+{
+    Fixture f;
+    auto& p = f.processor;
     const auto dub = ccOf ("proto_loop_overdub");
-    send (p, { { 1, dub, 127 } });
-    CHECK (value (p, "proto_loop_overdub") > 0.5f);
-    send (p, { { 1, dub, 0 } });
-    CHECK (value (p, "proto_loop_overdub") < 0.5f);
+    for (const auto& [v, on] : { std::pair { 127, true }, std::pair { 127, true }, std::pair { 0, false }, std::pair { 64, true }, std::pair { 63, false } })
+    {
+        send (p, { { 1, dub, v } });
+        CAPTURE (v);
+        CHECK ((value (p, "proto_loop_overdub") > 0.5f) == on);
+    }
 }
 
 TEST_CASE ("MIDI map: a trigger fires on 64 and up and ignores the release", "[midi][midimap]")

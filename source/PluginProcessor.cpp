@@ -161,6 +161,8 @@ std::vector<engine::MidiControl> midiTargets (const juce::AudioProcessor& proces
         const auto kind = [&] {
             if (entry->reaction == timelooper::midimap::MapReaction::continuous)
                 return engine::MidiTarget::continuous;
+            if (entry->reaction == timelooper::midimap::MapReaction::momentary)
+                return engine::MidiTarget::momentary;
             switch (entry->kind)
             {
                 case MapKind::toggle: return engine::MidiTarget::toggle;
