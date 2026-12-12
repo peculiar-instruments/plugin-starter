@@ -658,6 +658,39 @@ TEST_CASE ("Render listening WAVs of the standard phrase per mode", "[behaviour]
     }
 }
 
+// Slip at short Time, for listening to the level wobble as the two taps cross (a 440 Hz
+// sustained tone, and the standard phrase), at +7 and +12 semitones forward (Modify 89% and
+// 99%, the middle of those steps). Hidden; writes to TL_RENDER_DIR.
+TEST_CASE ("Render listening WAVs of Slip at short Time", "[.render-slip]")
+{
+    const auto* directory = std::getenv ("TL_RENDER_DIR");
+    REQUIRE (directory != nullptr);
+    const juce::File folder { juce::String::fromUTF8 (directory) };
+    REQUIRE (folder.createDirectory().wasOk());
+
+    std::vector<float> tone (static_cast<std::size_t> (4.0 * sampleRate));
+    for (std::size_t i = 0; i < tone.size(); ++i)
+        tone[i] = 0.4f * static_cast<float> (std::sin (2.0 * 3.14159265358979323846 * 440.0 * static_cast<double> (i) / sampleRate));
+
+    struct Source
+    {
+        const char* name;
+        std::vector<float> input;
+    };
+    const std::vector<Source> sources { { "tone", tone }, { "phrase", join (phrase (3.0), silence (2.0)) } };
+    for (const auto& source : sources)
+        for (const auto& [shift, modify] : { std::pair { "plus7", 89.0f }, std::pair { "plus12", 99.0f } })
+        {
+            PluginProcessor processor;
+            set (processor, param::mix.id, 100.0f);
+            set (processor, param::wetMode.id, 2.0f);
+            set (processor, param::wetTime.id, 35.0f);
+            set (processor, param::wetModify.id, modify);
+            processor.prepareToPlay (sampleRate, 64);
+            writeWav (folder.getChildFile (juce::String ("slip-short-") + source.name + "-" + shift + ".wav"), render (processor, source.input));
+        }
+}
+
 // ---- 6. Defaults: a fresh instance, as a host loads it, is audible in every mode -----
 
 TEST_CASE ("A fresh default instance is audible through the wet, as a host loads it", "[behaviour][defaults]")
