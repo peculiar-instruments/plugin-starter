@@ -104,16 +104,27 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                                             [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
                                                 completion (owner.reverbPresetDelete (args.isEmpty() ? juce::String() : args[0].toString()));
                                             })
-                       // The UI asks what a knob currently sets, in real units, for its readout.
-                       .withNativeFunction ("describeParameter",
+                       // The UI asks what knobs currently set, in real units, for their readouts:
+                       // { id: text } for a list of ids, in one round trip (ui/describe.js).
+                       .withNativeFunction ("describeParameters",
                                             [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
-                                                completion (args.isEmpty() ? juce::String() : owner.describeParameter (args[0].toString()));
+                                                auto* texts = new juce::DynamicObject();
+                                                if (const auto* ids = args.isEmpty() ? nullptr : args[0].getArray())
+                                                    for (const auto& id : *ids)
+                                                        texts->setProperty (id.toString(), owner.describeParameter (id.toString()));
+                                                completion (juce::var (texts));
                                             })
                        // ...and where to put a knob for a value typed in those units.
                        .withNativeFunction ("positionForText",
                                             [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
                                                 completion (args.size() < 2 ? juce::var() : owner.positionForText (args[0].toString(), args[1].toString()));
-                                            });
+                                            })
+                       // The page has handled the last frame of parameter values (WebParameterSync).
+                       .withEventListener ("timeLooperFrameHandled",
+                                           [this] (const juce::var&) {
+                                               if (sync != nullptr)
+                                                   sync->frameHandled();
+                                           });
 
     std::vector<juce::RangedAudioParameter*> controls;
     std::vector<juce::RangedAudioParameter*> toggles;
@@ -158,10 +169,14 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
     browser = std::make_unique<juce::WebBrowserComponent> (options);
     addAndMakeVisible (*browser);
 
+    sync = std::make_unique<WebParameterSync> ([this] {
+        browser->emitEventIfBrowserIsVisible ("timeLooperFrame", juce::var());
+    });
     for (std::size_t i = 0; i < controls.size(); ++i)
-        attachments.push_back (std::make_unique<juce::WebSliderParameterAttachment> (*controls[i], *relays[i], nullptr));
+        sync->addSlider (*controls[i], *relays[i]);
     for (std::size_t i = 0; i < toggles.size(); ++i)
-        toggleAttachments.push_back (std::make_unique<juce::WebToggleButtonParameterAttachment> (*toggles[i], *toggleRelays[i], nullptr));
+        sync->addToggle (*toggles[i], *toggleRelays[i]);
+    sync->start();
 
     // The page is drawn at 1000 x 860 (900 in the listening build) and scales to
     // the window, so the window resizes at a fixed aspect ratio.

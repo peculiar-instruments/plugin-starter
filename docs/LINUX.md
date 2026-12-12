@@ -20,6 +20,12 @@ Outputs in `build-linux/`:
 
 Add `-DTIMELOOPER_TUNING=ON` to the first `cmake` to test the listening build's tuning knobs too.
 
+The editor test opens the real window and WebView and floods it with MIDI CCs, so it needs a display and is left out of normal runs. Run it after building as above (rebuild the image first if it predates `xvfb` in the Containerfile):
+
+    podman run --rm --userns=keep-id -e HOME=/tmp -v "$PWD":/src:Z -w /src time-looper-build xvfb-run -a ./Builds/linux-tests/Tests "[.editor]"
+
+Run one container at a time on the folder: `:Z` relabels it for the newest container, and a container already running can lose access to the files.
+
 ## Install the VST3 on another machine
 
     packaging/linux/install-vst3.sh <ssh host> [user]

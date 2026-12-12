@@ -1,4 +1,5 @@
 import { getNativeFunction, getSliderState, getToggleState } from "./index.js";
+import { describe } from "./describe.js";
 
 // The loop window: shows the loop buffer, where the playhead is, and what the looper is
 // doing. The Clock is visible as well as audible: the trace is drawn as sample-and-hold
@@ -27,7 +28,6 @@ const stepLabel = id => {
 const isOn = id => Boolean(toggle(id)?.getValue());
 
 export function createLoopDisplay(canvas, fields) {
-  const describe = getNativeFunction("describeParameter");
   const snapshot = connected ? getNativeFunction("loopSnapshot") : null;
   const ctx = canvas.getContext("2d");
   let frame = { peaks: [], position: 1, windowStart: 0, layers: 0 };

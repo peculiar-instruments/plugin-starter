@@ -1,4 +1,5 @@
 import { getNativeFunction, getSliderState, getToggleState } from "./index.js";
+import { describe } from "./describe.js";
 import { createRotaryControl } from "./rotary.js";
 import { createSwitchControl } from "./switch.js";
 import { createSelectorControl } from "./selector.js";
@@ -54,7 +55,6 @@ const placeButton = (id, element) => {
 // These knobs mean different things per mode, and their times follow Clock, so the plugin
 // describes them in real units ("375 ms", "Fwd +7 st", "Tape 1x"). They refresh when a
 // control they depend on moves.
-const describe = getNativeFunction("describeParameter");
 const positionForText = getNativeFunction("positionForText");
 const described = ["proto_clock", "proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor",
   "proto_tone", "proto_level_balance", "proto_direct_loop", "proto_ramp_speed", "proto_ramp_shape",
@@ -92,7 +92,16 @@ for (const { id, defaultNormalised, valueLabels, smoothWith } of data.rotaryPara
 }
 // Refresh on host or automation changes (valueChangedEvent) and on changes made in this
 // window, which JUCE's slider state does not report back as events.
-const refreshDescribed = () => describedControls.forEach(control => control.refresh());
+// At most once a frame, however many controls move: each refresh asks the plugin again.
+let refreshQueued = false;
+const refreshDescribed = () => {
+  if (refreshQueued) return;
+  refreshQueued = true;
+  requestAnimationFrame(() => {
+    refreshQueued = false;
+    describedControls.forEach(control => control.refresh());
+  });
+};
 for (const id of dependsOn) {
   const state = getSliderState(id);
   state.valueChangedEvent.addListener(refreshDescribed);
@@ -245,3 +254,9 @@ createLoopDisplay(document.getElementById("scope"),
 
 // Right-click any control to MIDI learn it (midi.js).
 setUpMidiLearn();
+
+// The plugin sends parameter values a frame at a time and waits for the page to have handled
+// each before sending the next (WebParameterSync.h), so a burst of MIDI never piles up
+// between them. The frame mark comes after the frame's values, so they have been handled.
+window.__JUCE__.backend.addEventListener("timeLooperFrame", () =>
+  window.__JUCE__.backend.emitEvent("timeLooperFrameHandled", {}));

@@ -130,6 +130,7 @@ juce_add_binary_data(TimeLooperUI
         source/ui/presets.js
         source/ui/display.js
         source/ui/midi.js
+        source/ui/describe.js
         source/ui/knob.png
         source/ui/knob-large.png
         source/ui/enamel.png
