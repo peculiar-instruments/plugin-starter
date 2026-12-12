@@ -13,7 +13,10 @@
 class DrainMessageQueue final : public Catch::EventListenerBase
 {
 public:
-    using Catch::EventListenerBase::EventListenerBase;
+    explicit DrainMessageQueue (const Catch::IConfig* config) : EventListenerBase (config)
+    {
+        m_preferences.shouldReportAllAssertions = true;   // passes too, or a long test never drains
+    }
 
     void testCaseStarting (const Catch::TestCaseInfo&) override { drain(); }
     void sectionEnded (const Catch::SectionStats&) override { drain(); }
