@@ -199,12 +199,21 @@ PluginProcessor::PluginProcessor()
         add (p);
     for (const auto* p : capsuleParams::bools)
         add (p);
+#if TIMELOOPER_TUNING
+    // Found once here: looking up by ID builds a String, which the audio thread must not.
+    reverbReset = parameters.getParameter (capsuleParams::tuneReverbReset.id);
+    const std::array knobs { &capsuleParams::tuneReverbSize, &capsuleParams::tuneReverbDecay, &capsuleParams::tuneReverbPreDelay,
+                             &capsuleParams::tuneReverbHighCut, &capsuleParams::tuneReverbDiffusion };
+    for (std::size_t i = 0; i < knobs.size(); ++i)
+        reverbKnobs[i] = parameters.getParameter (knobs[i]->id);
+#endif
     startTimer (10);
 }
 
 //==============================================================================
-// MIDI learn. CCs are noted on the audio thread (receiveMidi) and applied here, on the
-// message thread, as host parameter changes with gestures.
+// MIDI learn and the default CC map (engine/MidiLearn.h). CCs move parameters on the audio
+// thread as they arrive (receiveMidi), so a VST3 host hears about it through the same process
+// call; the message thread only arms learn, installs what was learned, and answers the UI.
 
 int PluginProcessor::parameterIndex (const juce::String& id) const
 {
@@ -218,10 +227,10 @@ int PluginProcessor::parameterIndex (const juce::String& id) const
 void PluginProcessor::midiLearn (const juce::String& id)
 {
     if (const auto index = parameterIndex (id); index >= 0)
-        learn.arm (midiInbox, index);
+        learn.arm (index);
 }
 
-void PluginProcessor::midiCancelLearn() { learn.cancel (midiInbox); }
+void PluginProcessor::midiCancelLearn() { learn.cancel(); }
 
 void PluginProcessor::midiForget (const juce::String& id)
 {
@@ -262,48 +271,43 @@ juce::var PluginProcessor::midiState() const
     return juce::var (state);
 }
 
-void PluginProcessor::applyMidi()
+void PluginProcessor::applyMidi() { learn.takeLearned(); }
+
+namespace
 {
-    const auto& all = getParameters();
-    learn.apply (
-        midiInbox,
-        [&] (int index) { return all[index]->getValue(); },
-        [&] (int index, float value) {
-            auto* p = all[index];
-            if (juce::approximatelyEqual (p->getValue(), value))
-                return;
-            p->beginChangeGesture();
-            p->setValueNotifyingHost (value);
-            p->endChangeGesture();
-        });
+// A change the plugin makes itself, from the audio thread, with no gesture: off the message
+// thread the VST3 wrapper reports it to the host in this process call's output parameter
+// changes instead of calling the host's edit methods.
+void setFromAudioThread (juce::AudioProcessorParameter& p, float value) noexcept
+{
+    if (!juce::approximatelyEqual (p.getValue(), value))
+        p.setValueNotifyingHost (value);
+}
 }
 
-void PluginProcessor::applyReverbReset()
+void PluginProcessor::applyReverbReset() noexcept
 {
 #if TIMELOOPER_TUNING
-    namespace param = timelooper::param;
-    auto* reset = parameters.getParameter (param::tuneReverbReset.id);
-    if (reset == nullptr || reset->getValue() < 0.5f)
+    if (reverbReset == nullptr || reverbReset->getValue() < 0.5f)
         return;
-    for (const auto* knob : { &param::tuneReverbSize, &param::tuneReverbDecay, &param::tuneReverbPreDelay, &param::tuneReverbHighCut, &param::tuneReverbDiffusion })
-        if (auto* p = parameters.getParameter (knob->id))
-        {
-            p->beginChangeGesture();
-            p->setValueNotifyingHost (p->getDefaultValue());
-            p->endChangeGesture();
-        }
-    reset->beginChangeGesture();
-    reset->setValueNotifyingHost (0.0f);
-    reset->endChangeGesture();
+    for (auto* knob : reverbKnobs)
+        if (knob != nullptr)
+            setFromAudioThread (*knob, knob->getDefaultValue());
+    setFromAudioThread (*reverbReset, 0.0f);
 #endif
 }
 
 void PluginProcessor::receiveMidi (const juce::MidiBuffer& midi) noexcept
 {
     // Raw bytes, so nothing is built or allocated: a CC is 0xBn, controller, value.
+    const auto& all = getParameters();
     for (const auto meta : midi)
         if (meta.numBytes >= 3 && (meta.data[0] & 0xf0) == 0xb0)
-            midiInbox.receive (meta.data[0] & 0x0f, meta.data[1] & 0x7f, meta.data[2] & 0x7f);
+            learn.handle (
+                meta.data[0] & 0x0f, meta.data[1] & 0x7f, meta.data[2] & 0x7f,
+                [&] (int index) { return all.getUnchecked (index)->getValue(); },
+                [&] (int index, float value) { setFromAudioThread (*all.getUnchecked (index), value); });
+    applyReverbReset();
 }
 
 juce::String PluginProcessor::describeParameter (const juce::String& id) const

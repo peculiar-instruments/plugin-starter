@@ -4,28 +4,32 @@
 #include <array>
 #include <atomic>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <mutex>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
 namespace engine
 {
-// MIDI learn (BEHAVIOUR.md "MIDI control", DIRECTION.md): an engine feature, so every
-// capsule gets it. Two halves:
+// MIDI learn and the default CC map (BEHAVIOUR.md "MIDI control", DIRECTION.md): an engine
+// feature, so every capsule gets it.
 //
-// MidiInbox, audio thread: every CC that arrives is noted in a fixed 16 x 128 table (one
-// slot per channel and controller number), lock-free and allocation-free. Each slot keeps
-// the latest value, the one before it, and counts of button presses, so a CC flood just
-// overwrites values (the latest always wins) and a quick press-and-release between two
-// looks is never lost. While learn is armed, the first CC to arrive is reported.
+// CCs move controls on the audio thread, inside processBlock, as they arrive: the plugin
+// calls handle() for each CC and sets the parameter there, so a VST3 host hears about it
+// through the output parameter changes of that same process call. That is VST3's way for a
+// plug-in's own changes made while processing. Changing parameters from the message thread
+// instead made JUCE call the host's IComponentHandler from a thread the host does not own
+// (on Linux with no editor open, JUCE runs its own message thread), and Bitwig's audio
+// thread hung (2026-12-12).
 //
-// MidiLearn, message thread: owns the mappings (one CC may drive several controls; a
-// control may be driven by several CCs), and the capsule's default CC map, which listens on
-// every channel and gives way to anything learned: a control with a learned mapping ignores
-// its default, and a learned CC (channel and number) moves only its learned controls. It
-// turns what the inbox saw into parameter changes, which the plugin applies as ordinary host parameter changes with gestures, so
-// automation, undo and the GUI all agree. It never touches the audio thread.
+// The audio-thread side is lock-free and allocation-free: learned mappings are published as
+// one bit mask of controls per CC (channel and number), in atomics; the default map is a
+// fixed table. The message thread owns the mapping list (saved with the project, shown in
+// the UI), arms and cancels learn, and installs a learned mapping once the audio thread has
+// caught the CC that teaches it. One CC may drive several controls, and a control may be
+// driven by several CCs.
 
 constexpr int midiChannels = 16;
 constexpr int midiControllers = 128;
@@ -35,93 +39,13 @@ constexpr int midiSlot (int channel, int controller) noexcept { return channel *
 constexpr int midiChannelOf (int slot) noexcept { return slot / midiControllers; }
 constexpr int midiControllerOf (int slot) noexcept { return slot % midiControllers; }
 
-class MidiInbox
-{
-public:
-    // Audio thread. channel 0..15, controller and value 0..127.
-    void receive (int channel, int controller, int value) noexcept
-    {
-        if (channel < 0 || channel >= midiChannels || controller < 0 || controller >= midiControllers)
-            return;
-        const auto slot = midiSlot (channel, controller);
-        const auto v = static_cast<std::uint32_t> (std::clamp (value, 0, 127));
-
-        // Only this thread writes a slot, so read-modify-write needs no compare-exchange.
-        auto& cell = slots[static_cast<std::size_t> (slot)];
-        const auto old = cell.load (std::memory_order_relaxed);
-        const auto previous = old & 0xffu;
-        auto rises = (old >> 16) & 0xffu;
-        auto presses = (old >> 24) & 0xffu;
-        if (previous < 64 && v >= 64)
-            rises = (rises + 1) & 0xffu;       // a press, for a control that toggles
-        if (previous == 0 && v == 127)
-            presses = (presses + 1) & 0xffu;   // a button press, for a switch that steps
-        cell.store (v | (previous << 8) | (rises << 16) | (presses << 24), std::memory_order_relaxed);
-        dirty[static_cast<std::size_t> (slot / 64)].fetch_or (std::uint64_t { 1 } << (slot % 64), std::memory_order_release);
-
-        if (auto waiting = waitingForCc; armed.load (std::memory_order_relaxed) == waitingForCc)
-            armed.compare_exchange_strong (waiting, slot, std::memory_order_acq_rel);
-    }
-
-    // Message thread.
-    void armLearn() noexcept { armed.store (waitingForCc, std::memory_order_release); }
-    void cancelLearn() noexcept { armed.store (notArmed, std::memory_order_release); }
-    // The slot that answered learn (first CC wins), or -1. Disarms once taken.
-    int takeLearned() noexcept
-    {
-        auto slot = armed.load (std::memory_order_acquire);
-        if (slot < 0)
-            return -1;
-        return armed.compare_exchange_strong (slot, notArmed, std::memory_order_acq_rel) ? slot : -1;
-    }
-
-    struct Reading
-    {
-        int value, previous, rises, presses;
-    };
-
-    static Reading unpack (std::uint32_t packed) noexcept
-    {
-        return { static_cast<int> (packed & 0xffu), static_cast<int> ((packed >> 8) & 0xffu),
-                 static_cast<int> ((packed >> 16) & 0xffu), static_cast<int> ((packed >> 24) & 0xffu) };
-    }
-
-    Reading read (int slot) const noexcept { return unpack (slots[static_cast<std::size_t> (slot)].load (std::memory_order_acquire)); }
-
-    // Calls f (slot, reading) for every slot that changed since the last drain.
-    template <typename F>
-    void drain (F&& f)
-    {
-        for (std::size_t word = 0; word < dirty.size(); ++word)
-        {
-            auto bits = dirty[word].exchange (0, std::memory_order_acquire);
-            while (bits != 0)
-            {
-                const auto bit = std::countr_zero (bits);
-                bits &= bits - 1;
-                const auto slot = static_cast<int> (word * 64) + bit;
-                f (slot, read (slot));
-            }
-        }
-    }
-
-private:
-    static constexpr int notArmed = -1;
-    static constexpr int waitingForCc = -2;
-
-    // value | previous << 8 | rises << 16 | presses << 24
-    std::array<std::atomic<std::uint32_t>, midiSlots> slots {};
-    std::array<std::atomic<std::uint64_t>, midiSlots / 64> dirty {};
-    std::atomic<int> armed { notArmed };
-};
-
 // How a CC moves each kind of control. Set by the kind in midi/midi-map.json (decided with
 // thegdyne 2026-12-09/10, revised 2026-12-12 for the UC4: toggles follow the value).
 enum class MidiTarget
 {
     continuous,   // knobs: 0..127 across the range; picks up after a load
     switch3,      // the pedal's 3-way switches: its values 0-1 / 2 / >2, or a button press steps and wraps
-    choice,       // other named positions (Clock, ...): 0..127 split evenly; picks up after a load
+    choice,       // other named positions: 0..127 split evenly; picks up after a load
     toggle,       // on/off following the value: >= 64 on, < 64 off (Overdub: on while held)
     trigger       // fires on a value >= 64; the release is ignored
 };
@@ -136,6 +60,9 @@ struct MidiControl
 class MidiLearn
 {
 public:
+    // Controls are bits in a 64-bit mask.
+    static constexpr std::size_t maxControls = 64;
+
     struct Mapping
     {
         int slot;
@@ -143,8 +70,10 @@ public:
         bool operator== (const Mapping&) const = default;
     };
 
-    explicit MidiLearn (std::vector<MidiControl> controls) : targets (std::move (controls)), pickup (targets.size(), false)
+    explicit MidiLearn (std::vector<MidiControl> controls) : targets (std::move (controls))
     {
+        if (targets.size() > maxControls)
+            throw std::length_error ("MidiLearn: more than 64 controls");
         defaultTarget.fill (-1);
         for (std::size_t i = 0; i < targets.size(); ++i)
             if (const auto cc = targets[i].defaultCc; cc >= 0 && cc < midiControllers)
@@ -159,21 +88,24 @@ public:
 
     std::size_t size() const noexcept { return targets.size(); }
 
+    //==============================================================================
+    // Message thread.
+
     // Arm one control (any other is disarmed). The next CC to arrive is mapped to it.
-    void arm (MidiInbox& inbox, int target)
+    void arm (int target)
     {
         const std::scoped_lock lock (mutex);
         if (target < 0 || target >= static_cast<int> (targets.size()))
             return;
         armedTarget = target;
-        inbox.armLearn();
+        armedSlot.store (waitingForCc, std::memory_order_release);
     }
 
-    void cancel (MidiInbox& inbox)
+    void cancel()
     {
         const std::scoped_lock lock (mutex);
         armedTarget = -1;
-        inbox.cancelLearn();
+        armedSlot.store (notArmed, std::memory_order_release);
     }
 
     int armed() const
@@ -182,17 +114,33 @@ public:
         return armedTarget;
     }
 
+    // Installs the mapping once the audio thread has caught its CC. Call on a timer.
+    // Returns whether a mapping was learned.
+    bool takeLearned()
+    {
+        const std::scoped_lock lock (mutex);
+        const auto slot = armedSlot.load (std::memory_order_acquire);
+        if (slot < 0 || armedTarget < 0)
+            return false;
+        learnLocked (slot, armedTarget);   // published before the CC is released below
+        armedTarget = -1;
+        armedSlot.store (notArmed, std::memory_order_release);
+        return true;
+    }
+
+    // Forgetting a control's mappings, or all of them, gives its default back.
     void forget (int target)
     {
         const std::scoped_lock lock (mutex);
         std::erase_if (mappings, [&] (const Mapping& m) { return m.target == target; });
+        publishLocked();
     }
 
-    // Forgetting a control's mappings, or all of them, gives its default back.
     void forgetAll()
     {
         const std::scoped_lock lock (mutex);
         mappings.clear();
+        publishLocked();
     }
 
     // Learning again replaces the control's old mapping.
@@ -217,99 +165,112 @@ public:
             if (m.slot >= 0 && m.slot < midiSlots && m.target >= 0 && m.target < static_cast<int> (targets.size())
                 && std::find (mappings.begin(), mappings.end(), m) == mappings.end())
                 mappings.push_back (m);
+        publishLocked();
     }
 
     // After a project or preset loads, mapped knobs and switches wait until the hardware
     // reaches their saved value before they follow it, so nothing jumps.
-    void startPickup()
+    void startPickup() noexcept
     {
-        const std::scoped_lock lock (mutex);
-        std::fill (pickup.begin(), pickup.end(), true);
-    }
-
-    // Message thread, on a timer. current (target) is the control's value 0..1; set
-    // (target, value 0..1) changes it.
-    template <typename Current, typename Set>
-    void apply (MidiInbox& inbox, Current&& current, Set&& set)
-    {
-        const std::scoped_lock lock (mutex);
-        if (const auto slot = inbox.takeLearned(); slot >= 0 && armedTarget >= 0)
-        {
-            learnLocked (slot, armedTarget);
-            armedTarget = -1;
-            // The press that taught it is not also a command.
-            const auto reading = inbox.read (slot);
-            seenRises[static_cast<std::size_t> (slot)] = reading.rises;
-            seenPresses[static_cast<std::size_t> (slot)] = reading.presses;
-            skip = slot;
-        }
-        inbox.drain ([&] (int slot, MidiInbox::Reading reading) {
-            const auto index = static_cast<std::size_t> (slot);
-            const auto rises = (reading.rises - seenRises[index]) & 0xff;
-            const auto presses = (reading.presses - seenPresses[index]) & 0xff;
-            seenRises[index] = reading.rises;
-            seenPresses[index] = reading.presses;
-            if (slot == skip)
-            {
-                skip = -1;
-                return;
-            }
-            auto slotLearned = false;
-            for (const auto& m : mappings)
-                if (m.slot == slot)
-                {
-                    slotLearned = true;
-                    move (m.target, reading, rises, presses, current, set);
-                }
-            // The default map, on every channel, for a control with nothing learned. A CC
-            // (channel and number) that has been learned belongs to its learned controls.
-            if (const auto target = defaultTarget[static_cast<std::size_t> (midiControllerOf (slot))];
-                target >= 0 && !slotLearned && !learnedLocked (target))
-                move (target, reading, rises, presses, current, set);
-        });
-        skip = -1;
+        pickup.store (targets.size() == maxControls ? ~std::uint64_t { 0 } : (std::uint64_t { 1 } << targets.size()) - 1, std::memory_order_release);
     }
 
     // Whether a control has a learned mapping (and so its default is off).
     bool learned (int target) const
     {
         const std::scoped_lock lock (mutex);
-        return learnedLocked (target);
+        return std::any_of (mappings.begin(), mappings.end(), [&] (const Mapping& m) { return m.target == target; });
+    }
+
+    //==============================================================================
+    // Audio thread: one CC, in the order they arrive. current (target) is the control's
+    // value 0..1; set (target, value 0..1) changes it. channel 0..15.
+    template <typename Current, typename Set>
+    void handle (int channel, int controller, int value, Current&& current, Set&& set) noexcept
+    {
+        if (channel < 0 || channel >= midiChannels || controller < 0 || controller >= midiControllers)
+            return;
+        const auto slot = midiSlot (channel, controller);
+        const auto v = std::clamp (value, 0, 127);
+        auto& last = previous[static_cast<std::size_t> (slot)];
+        const auto before = static_cast<int> (last);
+        last = static_cast<std::uint8_t> (v);
+
+        // Learn: the first CC wins. It, and any more on the same CC, are not commands until
+        // the message thread has installed the mapping.
+        auto caught = armedSlot.load (std::memory_order_acquire);
+        if (caught == waitingForCc && armedSlot.compare_exchange_strong (caught, slot, std::memory_order_acq_rel))
+            return;
+        if (caught == slot)
+            return;
+
+        // A learned CC moves only its learned controls; otherwise the default map, on every
+        // channel, for a control with nothing learned.
+        auto mask = learnedMask[static_cast<std::size_t> (slot)].load (std::memory_order_acquire);
+        if (mask == 0)
+            if (const auto target = defaultTarget[static_cast<std::size_t> (controller)];
+                target >= 0 && (learnedTargets.load (std::memory_order_acquire) & bit (target)) == 0)
+                mask = bit (target);
+        while (mask != 0)
+        {
+            const auto target = std::countr_zero (mask);
+            mask &= mask - 1;
+            move (target, v, before, current, set);
+        }
     }
 
 private:
-    bool learnedLocked (int target) const
-    {
-        return std::any_of (mappings.begin(), mappings.end(), [&] (const Mapping& m) { return m.target == target; });
-    }
+    static constexpr int notArmed = -1;
+    static constexpr int waitingForCc = -2;
+
+    static constexpr std::uint64_t bit (int target) noexcept { return std::uint64_t { 1 } << target; }
 
     void learnLocked (int slot, int target)
     {
         std::erase_if (mappings, [&] (const Mapping& m) { return m.target == target; });
         mappings.push_back ({ slot, target });
-        pickup[static_cast<std::size_t> (target)] = false;
+        pickup.fetch_and (~bit (target), std::memory_order_acq_rel);
+        publishLocked();
     }
 
-    template <typename Current, typename Set>
-    void move (int target, MidiInbox::Reading reading, int rises, int presses, Current& current, Set& set)
+    // Writes the mapping list into the audio thread's masks.
+    void publishLocked()
     {
-        const auto index = static_cast<std::size_t> (target);
+        std::array<std::uint64_t, midiSlots> masks {};
+        std::uint64_t controls = 0;
+        for (const auto& m : mappings)
+        {
+            masks[static_cast<std::size_t> (m.slot)] |= bit (m.target);
+            controls |= bit (m.target);
+        }
+        for (std::size_t i = 0; i < masks.size(); ++i)
+            learnedMask[i].store (masks[i], std::memory_order_release);
+        learnedTargets.store (controls, std::memory_order_release);
+    }
+
+    bool waitingForPickup (int target) const noexcept { return (pickup.load (std::memory_order_acquire) & bit (target)) != 0; }
+    void pickedUp (int target) noexcept { pickup.fetch_and (~bit (target), std::memory_order_acq_rel); }
+
+    template <typename Current, typename Set>
+    void move (int target, int value, int before, Current& current, Set& set) noexcept
+    {
+        const auto& control = targets[static_cast<std::size_t> (target)];
         const auto now = static_cast<float> (current (target));
-        switch (targets[index].kind)
+        switch (control.kind)
         {
             case MidiTarget::continuous:
             {
-                const auto goal = static_cast<float> (reading.value) / 127.0f;
-                if (pickup[index])
+                const auto goal = static_cast<float> (value) / 127.0f;
+                if (waitingForPickup (target))
                 {
                     // Picked up once the hardware is within a step of the value or has
                     // just passed it.
-                    const auto before = static_cast<float> (reading.previous) / 127.0f;
+                    const auto from = static_cast<float> (before) / 127.0f;
                     const auto close = std::abs (goal - now) <= 1.0f / 127.0f + 1.0e-4f;
-                    const auto crossed = (before - now) * (goal - now) <= 0.0f && reading.previous != reading.value;
+                    const auto crossed = (from - now) * (goal - now) <= 0.0f && before != value;
                     if (!close && !crossed)
                         return;
-                    pickup[index] = false;
+                    pickedUp (target);
                 }
                 set (target, goal);
                 return;
@@ -317,57 +278,64 @@ private:
             case MidiTarget::switch3:
             {
                 const auto position = std::clamp (static_cast<int> (std::lround (now * 2.0f)), 0, 2);
-                if (presses > 0)
+                if (before == 0 && value == 127)
                 {
-                    pickup[index] = false;
-                    set (target, static_cast<float> ((position + presses) % 3) / 2.0f);
+                    // A button press steps to the next position and wraps.
+                    pickedUp (target);
+                    set (target, static_cast<float> ((position + 1) % 3) / 2.0f);
                     return;
                 }
-                if (reading.value == 0 && reading.previous == 127)
+                if (before == 127 && value == 0)
                     return;   // a button's release
-                const auto goal = reading.value <= 1 ? 0 : reading.value == 2 ? 1 : 2;
-                if (pickup[index])
+                const auto goal = value <= 1 ? 0 : value == 2 ? 1 : 2;
+                if (waitingForPickup (target))
                 {
                     if (goal != position)
                         return;
-                    pickup[index] = false;
+                    pickedUp (target);
                 }
                 set (target, static_cast<float> (goal) / 2.0f);
                 return;
             }
             case MidiTarget::choice:
             {
-                const auto steps = std::max (targets[index].steps, 2);
+                const auto steps = std::max (control.steps, 2);
                 const auto position = std::clamp (static_cast<int> (std::lround (now * static_cast<float> (steps - 1))), 0, steps - 1);
-                const auto goal = std::min (reading.value * steps / 128, steps - 1);
-                if (pickup[index])
+                const auto goal = std::min (value * steps / 128, steps - 1);
+                if (waitingForPickup (target))
                 {
                     if (goal != position)
                         return;
-                    pickup[index] = false;
+                    pickedUp (target);
                 }
                 set (target, static_cast<float> (goal) / static_cast<float> (steps - 1));
                 return;
             }
             case MidiTarget::toggle:
-                set (target, reading.value >= 64 ? 1.0f : 0.0f);
+                set (target, value >= 64 ? 1.0f : 0.0f);
                 return;
             case MidiTarget::trigger:
-                // A press (even one released before this look), or another value >= 64.
-                if (rises > 0 || reading.value >= 64)
+                if (value >= 64)
                     set (target, 1.0f);
                 return;
         }
     }
 
-    mutable std::mutex mutex;
-    std::vector<MidiControl> targets;
+    const std::vector<MidiControl> targets;
     std::array<int, midiControllers> defaultTarget {};
-    std::vector<bool> pickup;
+
+    // Shared, lock-free.
+    std::array<std::atomic<std::uint64_t>, midiSlots> learnedMask {};
+    std::atomic<std::uint64_t> learnedTargets { 0 };
+    std::atomic<std::uint64_t> pickup { 0 };
+    std::atomic<int> armedSlot { notArmed };   // notArmed, waitingForCc, or the CC caught
+
+    // Audio thread only: each CC's last value, to tell a button press from a turn.
+    std::array<std::uint8_t, midiSlots> previous {};
+
+    // Message thread.
+    mutable std::mutex mutex;
     std::vector<Mapping> mappings;
-    std::array<int, midiSlots> seenRises {};
-    std::array<int, midiSlots> seenPresses {};
     int armedTarget = -1;
-    int skip = -1;
 };
 }

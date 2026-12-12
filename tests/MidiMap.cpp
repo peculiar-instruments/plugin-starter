@@ -155,33 +155,25 @@ TEST_CASE ("MIDI map: toggles follow the value, 64 and up on, below 64 off", "[m
 TEST_CASE ("MIDI map: a trigger fires on 64 and up and ignores the release", "[midi][midimap]")
 {
     // The engine on its own, so this runs in builds without the tuning trigger.
-    engine::MidiInbox inbox;
     engine::MidiLearn learn ({ { engine::MidiTarget::trigger, 0, 5 } });
     float now = 0.0f;
     int fired = 0;
-    const auto look = [&] {
-        learn.apply (inbox, [&] (int) { return now; }, [&] (int, float v) {
+    const auto cc = [&] (int channel, int value) {
+        learn.handle (channel, 5, value, [&] (int) { return now; }, [&] (int, float v) {
             ++fired;
             now = v;
         });
         now = 0.0f;   // the plugin turns a trigger straight off again
     };
-    inbox.receive (15, 5, 127);
-    look();
+    cc (15, 127);
     CHECK (fired == 1);
-    inbox.receive (15, 5, 0);   // release
-    look();
+    cc (15, 0);   // release
     CHECK (fired == 1);
-    inbox.receive (0, 5, 30);   // below 64
-    look();
+    cc (0, 30);   // below 64
     CHECK (fired == 1);
-    inbox.receive (0, 5, 64);
-    look();
+    cc (0, 64);
     CHECK (fired == 2);
-    inbox.receive (0, 5, 0);
-    inbox.receive (0, 5, 127);   // a whole tap inside one look still fires
-    inbox.receive (0, 5, 0);
-    look();
+    cc (0, 127);   // 64 and up again, without a release between: fires again
     CHECK (fired == 3);
 }
 
@@ -227,15 +219,13 @@ TEST_CASE ("MIDI map: Clock follows the CC across its range; Smooth decides whet
 TEST_CASE ("MIDI map: other choices split 0-127 evenly between their positions", "[midi][midimap]")
 {
     // The engine on its own: the only such choices (Rev Algo, Type) are in the tuning build.
-    engine::MidiInbox inbox;
     engine::MidiLearn learn ({ { engine::MidiTarget::choice, 7, 9 } });
     float now = 0.0f;
     // Position = value * 7 / 128: 0-18 is 0, 19-36 is 1, ... 110-127 is 6.
     for (const auto& [v, position] : { std::pair { 0, 0 }, std::pair { 18, 0 }, std::pair { 19, 1 }, std::pair { 64, 3 },
                                        std::pair { 109, 5 }, std::pair { 110, 6 }, std::pair { 127, 6 } })
     {
-        inbox.receive (0, 9, v);
-        learn.apply (inbox, [&] (int) { return now; }, [&] (int, float x) { now = x; });
+        learn.handle (0, 9, v, [&] (int) { return now; }, [&] (int, float x) { now = x; });
         CAPTURE (v);
         CHECK (now == Catch::Approx (static_cast<float> (position) / 6.0f));
     }

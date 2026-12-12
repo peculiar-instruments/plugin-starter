@@ -64,12 +64,14 @@ public:
     // { learning: id or "", mappings: { id: [ "CC 21", "CC 7 ch 2" ] }, defaults: { id: "CC 14" } } for
     // the UI; defaults lists the default map's CC for controls with nothing learned.
     juce::var midiState() const;
-    // Applies the CCs that arrived since the last call. Runs on a 10 ms timer; public so
-    // tests can call it without a message loop.
+    // Installs a mapping MIDI learn has caught. Message thread, on a 10 ms timer; public so
+    // tests can call it without a message loop. (CCs themselves move controls on the audio
+    // thread, in processBlock.)
     void applyMidi();
     // Listening build: if Reset Knobs is on, puts the five reverb knobs back to the middle
-    // and turns it off. Runs on the same 10 ms timer; public for tests.
-    void applyReverbReset();
+    // and turns it off. Audio thread, each block (so a VST3 host hears it from process());
+    // public for tests.
+    void applyReverbReset() noexcept;
 
     // Reverb presets (listening build, presets/ReverbPresets.h). Message thread. Each returns
     // { ok, message } for the panel, except the list: [{ name, reverb, type }].
@@ -84,7 +86,6 @@ private:
     void timerCallback() override
     {
         applyMidi();
-        applyReverbReset();
     }
     void receiveMidi (const juce::MidiBuffer& midi) noexcept;
     int parameterIndex (const juce::String& id) const;
@@ -109,8 +110,10 @@ private:
     dsp::OutputGain outputGain;
     dsp::OutputGain inputTrim;   // the same ramped gain, at the input
     std::atomic<float> inputPeak { 0.0f };
-    engine::MidiInbox midiInbox;
     engine::MidiLearn learn;
+    // Reset Knobs and the knobs it resets (listening build), found once for the audio thread.
+    juce::RangedAudioParameter* reverbReset = nullptr;
+    std::array<juce::RangedAudioParameter*, 5> reverbKnobs {};
     ReverbPresets reverbPresets;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
