@@ -11,15 +11,15 @@ Everything runs in the `time-looper-build` container (packaging/linux/Containerf
 
 | Script | What it does | When |
 |---|---|---|
-| `scripts/quick-vst3.sh [tag]` | Incremental Release VST3 and Tests in `build-linux`, then only the tests for the tag (default `[midi]`). Under 2 minutes for a one-file change | Every change while iterating |
-| `scripts/install.sh` | Installs the VST3 on the synth box and checks its sha256 matches the build | After quick-vst3.sh or release.sh |
-| `scripts/full-test.sh` | Every suite: Release tuning on (`build-linux`), Release tuning off (`build-linux-notuning`), Debug (`build-linux-debug`) | Once before each commit |
-| `scripts/release.sh` | The .deb (Standalone and VST3) and the VST3 tarball; tuning knobs on unless `TIMELOOPER_TUNING=OFF` | For a package |
+| `scripts/quick-vst3.sh [tag]` | Incremental Release VST3 and Tests in `build-linux`, without link-time optimisation, then only the tests for the tag (default `[midi]`); `--no-tests` builds the VST3 only. 30-40 s for a one-file change | Every change while iterating |
+| `scripts/install.sh` | Installs the VST3 from `build-linux` (the dev build) on the synth box and checks its sha256 matches; `BUILD=build-linux-release scripts/install.sh` installs the release build | After quick-vst3.sh |
+| `scripts/full-test.sh` | Every suite: Release tuning on (`build-linux`), Release tuning off (`build-linux-notuning`), Debug (`build-linux-debug`) | At the end of a session or overnight, in the background; not a gate for small changes that passed quick-vst3.sh and the hardware test. Fix forward if it finds anything |
+| `scripts/release.sh` | The .deb (Standalone and VST3) and the VST3 tarball, with link-time optimisation, in `build-linux-release` (or `build-linux-release-notuning` with `TIMELOOPER_TUNING=OFF`) | For a package |
 | `scripts/run-in-container.sh <command>` | Anything else in the container, e.g. `scripts/run-in-container.sh ./build-linux/Tests "[.write-controls-doc]"` | |
 
 While iterating use quick-vst3.sh only; never the full Debug suite. The first run of full-test.sh, or of release.sh, builds each new folder from scratch and takes a while; after that only what changed compiles.
 
-Outputs in `build-linux/` (or `build-linux-notuning/`):
+Releases come from `build-linux-release/` (or `build-linux-release-notuning/`), never from `build-linux/`, which is the dev build without link-time optimisation. Outputs there:
 - `deb/time-looper_<version>_amd64.deb`: Standalone and VST3 for Ubuntu and Mint
 - `time-looper-<version>-vst3-linux.tar.gz`: the VST3 bundle on its own
 

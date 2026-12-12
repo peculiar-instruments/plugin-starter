@@ -64,8 +64,8 @@ For faster builds, add Ninja: `cmake -B Builds -G Ninja -DCMAKE_BUILD_TYPE=Debug
 
 On Linux everything builds and runs through the scripts in `scripts/` (docs/LINUX.md). Never call `podman` directly and never start a second container on the repo by hand; `scripts/run-in-container.sh` is the only way in.
 
-- While iterating: `scripts/quick-vst3.sh [tag]` (incremental VST3 plus the tests for one tag, default `[midi]`), then `scripts/install.sh`. Never the full Debug suite while iterating.
-- Once before each commit: `scripts/full-test.sh` (Release tuning on, Release tuning off, Debug).
+- While iterating: `scripts/quick-vst3.sh [tag]` (incremental VST3 plus the tests for one tag, default `[midi]`; `--no-tests` for the VST3 only), then `scripts/install.sh`. Never the full Debug suite while iterating.
+- `scripts/full-test.sh` (Release tuning on, Release tuning off, Debug) is not a gate for small changes that passed quick-vst3.sh and the hardware test: commit and push those. Run it at the end of a session or overnight, in the background, and fix forward if it finds anything.
 - A package: `scripts/release.sh`.
 - Tell the user before any step expected to take over 2 minutes, with the estimate.
 

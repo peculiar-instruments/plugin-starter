@@ -185,8 +185,14 @@ target_link_libraries(SharedCode
     juce_gui_basics
     juce_gui_extra
     juce::juce_recommended_config_flags
-    juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
+
+# Link-time optimisation for release builds. The Linux dev folder (build-linux) turns it off:
+# an LTO link took about 2 minutes on every change (docs/LINUX.md).
+option(TIMELOOPER_LTO "Link-time optimisation in Release builds" ON)
+if (TIMELOOPER_LTO)
+    target_link_libraries(SharedCode INTERFACE juce::juce_recommended_lto_flags)
+endif ()
 
 # Link the JUCE plugin targets our SharedCode target
 target_link_libraries("${PROJECT_NAME}" PRIVATE SharedCode)
