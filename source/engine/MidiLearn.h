@@ -7,7 +7,6 @@
 #include <cmath>
 #include <cstdint>
 #include <mutex>
-#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -63,7 +62,8 @@ struct MidiControl
 class MidiLearn
 {
 public:
-    // Controls are bits in a 64-bit mask.
+    // Controls are bits in a 64-bit mask. A capsule checks its count at compile time against
+    // this (static_assert next to its midiTargets).
     static constexpr std::size_t maxControls = 64;
 
     struct Mapping
@@ -75,8 +75,6 @@ public:
 
     explicit MidiLearn (std::vector<MidiControl> controls) : targets (std::move (controls))
     {
-        if (targets.size() > maxControls)
-            throw std::length_error ("MidiLearn: more than 64 controls");
         defaultTarget.fill (-1);
         for (std::size_t i = 0; i < targets.size(); ++i)
             if (const auto cc = targets[i].defaultCc; cc >= 0 && cc < midiControllers)

@@ -142,6 +142,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
 
 // How MIDI moves each parameter, and its default CC, in getParameters() order. Both come
 // from midi/midi-map.json (capsules/time-looper/MidiMap.h), which covers every parameter.
+static_assert (std::size (timelooper::midimap::entries) <= engine::MidiLearn::maxControls,
+    "midi-map.json: more host parameters than MidiLearn's 64-bit control mask holds");
 std::vector<engine::MidiControl> midiTargets (const juce::AudioProcessor& processor)
 {
     using timelooper::midimap::MapKind;
