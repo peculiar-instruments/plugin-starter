@@ -66,7 +66,7 @@ On Linux everything builds and runs through the scripts in `scripts/` (docs/LINU
 
 - While iterating: `scripts/quick-vst3.sh [tag]` (incremental VST3 plus the tests for one tag, default `[midi]`; `--no-tests` for the VST3 only), then `scripts/install.sh`. Never the full Debug suite while iterating.
 - Test what changed, nothing more. MIDI, control and UI changes: `scripts/quick-vst3.sh "[midi]"` (or the relevant tag) plus Gareth's hardware test, then commit and push. Audio/DSP changes: the relevant audio tests. Full suites run only on GitHub CI after a push, never as a local wait; fix forward if CI finds anything. `scripts/full-test.sh` (Release tuning on, Release tuning off, Debug) is there only if Gareth asks for it.
-  CI today (`.github/workflows/build_and_test.yml`) runs on pull requests, pushes to `main` and by hand, macOS only, one configuration: a push to v1-prototype without an open PR runs nothing.
+  CI (`.github/workflows/build_and_test.yml`) runs on pushes to `main` and `v1-prototype`, on pull requests and by hand. Known gap: macOS only, one configuration; there is no Linux job, and the tuning on/off and Debug trio is not run on CI.
 - A package: `scripts/release.sh`.
 - Tell the user before any step expected to take over 2 minutes, with the estimate.
 

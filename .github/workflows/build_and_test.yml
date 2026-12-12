@@ -4,7 +4,7 @@ on:
   workflow_dispatch: # lets you run a build from the UI
   workflow_call: # lets other workflows (like nightly.yml) call this one
   push:
-    branches: [main]
+    branches: [main, v1-prototype]
     paths-ignore: ['docs/**', '**.md']
   # No paths-ignore on PRs: the required "macOS" check must always report.
   # The "changes" job below skips the build for docs/.md-only PRs instead.
