@@ -135,7 +135,7 @@ static double gridStep (float time, float modify)
 TEST_CASE ("Slip pitch: a 440 Hz sine at short Time comes out at 440 x 2^(s/12) within one grid step", "[slip]")
 {
     constexpr float time = 0.35f;
-    for (const auto semitones : { 12, 7, 5, 0, -5 })
+    for (const auto semitones : { 12, 7, 5, 0 })   // no pitch-down (manual pp. 26-27)
     {
         CAPTURE (semitones);
         const auto modify = modifyFor (semitones, true);
@@ -170,10 +170,10 @@ TEST_CASE ("Slip direction: a rising sweep falls within each window on the rever
         const auto run = runSlip (time, modify, 0, static_cast<int> (seconds * tickRate), sweep);
         const auto crossings = instantaneousFrequency (run.out, tickRate);
 
-        // The taps' phase starts at 0.25 (reset) and moves by (1 - speed) / (window - 2) a tick;
+        // The taps' phase starts at 0.5 (reset) and moves by (1 - speed) / (window - 2) a tick;
         // tap A dominates near phase 0.5, tap B near 0.
         const auto phaseAt = [&] (double tick) {
-            const auto p = 0.25 + tick * (1.0 - static_cast<double> (speed)) / (static_cast<double> (window) - 2.0);
+            const auto p = 0.5 + tick * (1.0 - static_cast<double> (speed)) / (static_cast<double> (window) - 2.0);
             return p - std::floor (p);
         };
         const auto zoneOf = [&] (double tick) {
@@ -244,10 +244,7 @@ TEST_CASE ("Slip Time: short Time is a steady shifted tone", "[slip][!mayfail]")
     CHECK (high - low < 3.0);
 }
 
-// Fails today, a known bug: at exactly 1x the taps never move, so Slip is two fixed echoes
-// at a quarter and three quarters of the window (energy centre half a window), not one
-// continuous playback a window behind. A fix is proposed, not made yet.
-TEST_CASE ("Slip Time: long Time replays the phrase about one window later (windowFor)", "[slip][!mayfail]")
+TEST_CASE ("Slip Time: long Time replays the phrase about one window later (windowFor)", "[slip]")
 {
     // A short phrase (a 50 ms 440 Hz burst), then silence, at 1x forward. Where does it
     // come back? The energy-weighted delay of the output should be about one window.
@@ -387,6 +384,58 @@ TEST_CASE ("Slip Clock: frozen material drops an octave when the Clock halves", 
     const auto measured = peakFrequency (out, SlipPlugin::hostRate, 100.0, 1500.0);
     CAPTURE (measured, grid);
     CHECK (std::abs (measured - 220.0) <= grid);
+}
+
+TEST_CASE ("Slip 1x: the output is the input one window behind (windowFor - 1 ticks), one continuous playback", "[slip]")
+{
+    // Noise, so any second tap or echo would show.
+    juce::Random random (17);
+    std::vector<float> noise (100000);
+    for (auto& x : noise)
+        x = random.nextFloat() - 0.5f;
+    constexpr float time = 0.6f;
+    const auto run = runSlip (time, modifyFor (0, true), 0, static_cast<int> (noise.size()), [&] (int t) { return noise[static_cast<std::size_t> (t)]; });
+
+    const auto delay = WetSlip::windowFor (time) - 1.0f;
+    const auto whole = static_cast<int> (delay);
+    const auto fraction = delay - static_cast<float> (whole);
+    float worst = 0.0f;
+    for (auto t = static_cast<std::size_t> (whole + 1); t < noise.size(); ++t)
+    {
+        const auto a = noise[t - static_cast<std::size_t> (whole)];
+        const auto b = noise[t - static_cast<std::size_t> (whole) - 1];
+        worst = std::max (worst, std::abs (run.out[t] - (a + fraction * (b - a))));
+    }
+    CAPTURE (delay, worst);
+    CHECK (worst < 1.0e-5f);
+}
+
+TEST_CASE ("Slip 1x to +1 st and back: no jump beyond what reading 1 st faster gives", "[slip]")
+{
+    // Reading 2^(1/12) faster moves up to 2^(1/12) times as far a tick as the input does, so
+    // that is the bound, with 1% to spare. A click would be far bigger.
+    constexpr float time = 0.35f;
+    WetSlip slip;
+    slip.set (time, modifyFor (0, true), false);
+    slip.reset();
+    float l = 0.0f, r = 0.0f, previous = 0.0f, worst = 0.0f, inputWorst = 0.0f;
+    for (int t = 0; t < 120000; ++t)
+    {
+        if (t == 30000)
+            slip.set (time, modifyFor (1, true), false);
+        if (t == 60000)
+            slip.set (time, modifyFor (0, true), false);
+        const auto x = sine440 (t);
+        slip.tick (x, x, l, r);
+        if (t > 10000)
+        {
+            worst = std::max (worst, std::abs (l - previous));
+            inputWorst = std::max (inputWorst, std::abs (x - sine440 (t - 1)));
+        }
+        previous = l;
+    }
+    CAPTURE (worst, inputWorst);
+    CHECK (worst <= inputWorst * std::exp2 (1.0f / 12.0f) * 1.01f);
 }
 
 TEST_CASE ("Slip crossfade: a steady sine at 1x keeps its level within 1 dB, with no jump bigger than the input's", "[slip]")

@@ -632,7 +632,7 @@ TEST_CASE ("Render listening WAVs of the standard phrase per mode", "[behaviour]
         { "11-loop-tape-double", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopModify.id, 81.0f); }, true },
         { "12-loop-tape-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopModify.id, 31.0f); }, true },
         { "13-slip-short-octave-up", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 15.0f); set (p, param::wetModify.id, 100.0f); }, false },
-        { "14-slip-long-half-speed", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 80.0f); set (p, param::wetModify.id, 50.0f); }, false },
+        { "14-slip-long-1x", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 80.0f); set (p, param::wetModify.id, 50.0f); }, false },
         { "15-slip-reverse", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::wetMode.id, 2.0f); set (p, param::wetTime.id, 60.0f); set (p, param::wetModify.id, 25.0f); }, false },
         { "16-loop-stretch-2x", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 2.0f); set (p, param::loopModify.id, 82.0f); }, true },
         { "17-loop-stretch-stalled", [] (PluginProcessor& p) { set (p, param::mix.id, 100.0f); set (p, param::loopMode.id, 2.0f); set (p, param::loopModify.id, 50.0f); }, true },

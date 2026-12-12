@@ -10,14 +10,19 @@ namespace timelooper
 // another speed, in either direction (pedal manual pp. 26-27).
 //
 // Time = sample size (the window). Short = instant pitch shifter, long = a phrase that
-// "follows behind you". Modify = speed and direction in semitone steps: left of noon is
-// reverse, right of noon is forward, 25 semitone steps (-12 to +12) each side, so the
-// speed grows outward from noon. Freeze stops writing and keeps playing the held window
-// (a repeating tone). Nothing is filtered: Clock sets the sound.
+// "follows behind you". Modify = speed and direction in semitone steps, read from the
+// manual's knob diagram (NEUTRAL at noon, REVERSE left, FORWARD right, 2x at both ends;
+// medium confidence, to check against pedal recordings): noon is 1x forward, right of noon
+// steps up +1 to +12 semitones (2x at full right); left of noon is reverse, 1x just left of
+// noon up to 2x at full left. No pitch-down. Freeze stops writing and keeps playing the held
+// window (a repeating tone). Nothing is filtered: Clock sets the sound.
 //
 // Two read taps half a window apart slide through the history at (1 - speed) ticks per
 // tick, crossfaded with sin^2 weights that always sum to 1, so there is no click when a
-// tap wraps and no added latency (the taps read the past, the dry path is untouched).
+// tap wraps. Their delays sweep from half a window to one and a half, centred one window
+// behind: the tap at full weight (phase 0.5) is one window behind. At 1x forward the taps
+// would stand still, so the phase glides to 0.5 instead (at one semitone step's rate) and
+// tap A alone plays the input one window behind, as one continuous playback.
 //
 // Spread on (p. 38): a smooth pan from side to side, slower for a longer Time (and a lower
 // Clock): one sweep every eight windows, never faster than 4 Hz at the top Clock step.
@@ -27,15 +32,16 @@ class WetSlip
 public:
     static constexpr int minimumWindow = 128;
     static constexpr int maximumWindow = 30000;   // ~0.5 s at the top Clock step, 15 s at the lowest
-    static constexpr int stepsPerSide = 25;
+    static constexpr int stepsPerSide = 13;       // 0 to +12 semitones each side of noon
+    static constexpr int longestDelay = maximumWindow + maximumWindow / 2;
 
-    WetSlip() : left (maximumWindow + 8), right (maximumWindow + 8) {}
+    WetSlip() : left (longestDelay + 8), right (longestDelay + 8) {}
 
     void reset() noexcept
     {
         left.clear();
         right.clear();
-        phase = 0.25;
+        phase = 0.5;
         window = targetWindow;
     }
 
@@ -50,8 +56,7 @@ public:
         const auto reverse = m < 0.5f;
         const auto across = reverse ? (0.5f - m) * 2.0f : (m - 0.5f) * 2.0f;     // 0 at noon, 1 at the ends
         const auto step = std::min (static_cast<int> (across * stepsPerSide), stepsPerSide - 1);
-        const auto semitones = static_cast<float> (step - 12);                     // -12 .. +12
-        const auto magnitude = std::exp2 (semitones / 12.0f);
+        const auto magnitude = std::exp2 (static_cast<float> (step) / 12.0f);     // 1x .. 2x
         return reverse ? -magnitude : magnitude;
     }
 
@@ -61,7 +66,7 @@ public:
         return static_cast<float> (minimumWindow) + time * time * static_cast<float> (maximumWindow - minimumWindow);
     }
 
-    // Semitones (-12..+12) for a Modify position, as speedFor plays it.
+    // Semitones (0..+12) for a Modify position, as speedFor plays it.
     static int semitonesFor (float modify) noexcept
     {
         return static_cast<int> (std::lround (12.0f * std::log2 (std::abs (speedFor (modify)))));
@@ -97,8 +102,8 @@ public:
         const auto phaseB = phase >= 0.5 ? phase - 0.5 : phase + 0.5;
         const auto weightA = weight (phase);
         const auto weightB = 1.0f - weightA;
-        const auto delayA = 1.0f + static_cast<float> (phase) * (window - 2.0f);
-        const auto delayB = 1.0f + static_cast<float> (phaseB) * (window - 2.0f);
+        const auto delayA = 0.5f * window + static_cast<float> (phase) * (window - 2.0f);
+        const auto delayB = 0.5f * window + static_cast<float> (phaseB) * (window - 2.0f);
 
         outLeft = weightA * tap (left, delayA) + weightB * tap (left, delayB);
         outRight = weightA * tap (right, delayA) + weightB * tap (right, delayB);
@@ -111,11 +116,23 @@ public:
         // history stands still, so the delay must move by -speed for the same playback speed.
         // Dividing by the span the delay actually covers (window - 2) keeps semitones exact.
         const auto advance = frozen ? -speed : 1.0f - speed;
-        phase += static_cast<double> (advance) / static_cast<double> (window - 2.0f);
-        phase -= std::floor (phase);
+        if (advance == 0.0f)
+        {
+            // 1x forward: glide to phase 0.5 (tap A alone, one window behind) at one semitone
+            // step's rate, then hold, rather than leaving two taps standing at half weight.
+            const auto rate = static_cast<double> (oneStep) / static_cast<double> (window - 2.0f);
+            phase += std::clamp (0.5 - phase, -rate, rate);
+        }
+        else
+        {
+            phase += static_cast<double> (advance) / static_cast<double> (window - 2.0f);
+            phase -= std::floor (phase);
+        }
     }
 
 private:
+    static constexpr float oneStep = 0.0594630944f;   // 2^(1/12) - 1
+
     static float weight (double phase) noexcept
     {
         const auto s = static_cast<float> (std::sin (3.14159265358979323846 * phase));

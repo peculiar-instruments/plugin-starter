@@ -137,7 +137,7 @@ Mode changes fade out, restart at the same position and fade in. Loop boundaries
 |---|---|---|---|
 | Reverb | Size and decay together | Smear: separate taps to a wash | Input to the reverb is cut |
 | Delay | Delay length; a change crossfades between read points | Feedback 0 to 1, soft-clipped in the loop | Input cut, feedback 1 |
-| Slip | Window length | Speed in semitone steps, reverse left of noon | Writing stops; the held window keeps playing |
+| Slip | Window length; playback is centred one window behind (two read points sweeping half a window to one and a half, crossfaded) | Speed in semitone steps: noon 1x forward, right of noon +1 to +12 (2x at full right); left of noon reverse, 1x just left of noon to 2x at full left; no pitch-down. At 1x forward one read point plays the input one window behind (it glides there at one step's rate) | Writing stops; the held window keeps playing |
 
 **Spread** (on the wet, the loop or both, set by Spread On) and **Width**: Reverb scatters its taps, Delay ping-pongs, Slip pans. On the loop: Tape plays forward on the right and reversed on the left, Stretch pans slowly, Env pans while a slice repeats.
 

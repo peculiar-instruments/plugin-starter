@@ -34,7 +34,7 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 
 - [ ] **Reverb** (pp. 24-25): Time sets decay and size together. Modify goes from separate taps (min) to smeared reverb (max). Tail follows Clock. Only the pedal's controls; simplest design that sounds right (#10, #13).
 - [ ] **Delay** (pp. 24-25): Time sets delay time. Changing Time does **not** pitch-bend existing echoes (crossfade, rule 7). Modify = feedback; at max, repeats sustain stably without running away (rule 8). Tone = hi-cut option (p. 15).
-- [ ] **Slip** (pp. 26-27): continuously samples the input and replays it. Time = sample size (short = pitch shift, long = trailing phrases). Modify = playback speed and direction in semitone steps.
+- [ ] **Slip** (pp. 26-27): continuously samples the input and replays it. Time = sample size (short = pitch shift, long = trailing phrases, about one window behind). Modify = playback speed and direction in semitone steps: noon is 1x forward ("NEUTRAL" on the manual's knob diagram), right of noon +1 to +12 st (2x at full right), left of noon reverse from 1x just left of noon to 2x at full left; no pitch-down. The noon reading is medium confidence (one diagram label), to be checked against pedal recordings (decided 2026-12-12).
 - [ ] **Freeze** (pp. 22-23): holds and repeats the current wet sound (pad in reverb, looping echo in delay, repeating tone in slip). Automatable parameter.
 
 ## Loop channel

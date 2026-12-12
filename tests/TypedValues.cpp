@@ -106,7 +106,7 @@ TEST_CASE ("Typed values: percentages, names and words", "[typed]")
 
     p.set (param::wetMode.id, 2.0f);   // Slip: Modify is speed and direction
     CHECK (p.type (param::wetModify.id, "Rev +5 st") == "Rev +5 st");
-    CHECK (p.type (param::wetModify.id, "fwd -7") == "Fwd -7 st");
+    CHECK (p.type (param::wetModify.id, "fwd 7") == "Fwd +7 st");
 
     p.set (param::loopMode.id, 1.0f);  // Tape
     CHECK (p.type (param::loopModify.id, "Rev 2x") == "Tape Rev 2x");

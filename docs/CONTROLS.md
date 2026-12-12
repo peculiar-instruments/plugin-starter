@@ -70,7 +70,7 @@ The knob at 0, 25, 50, 75 and 100% of its travel.
 | Time | Slip, Clock 2 kHz | 66 ms | 1.02 s | 3.89 s | 8.67 s | 15.4 s |
 | Modify | Reverb | Smear 0% | Smear 25% | Smear 50% | Smear 75% | Smear 100% |
 | Modify | Delay | FB 0% | FB 25% | FB 50% | FB 75% | FB hold |
-| Modify | Slip | Rev +12 st | Rev +0 st | Fwd -12 st | Fwd +0 st | Fwd +12 st |
+| Modify | Slip | Rev +12 st | Rev +6 st | Fwd +0 st | Fwd +6 st | Fwd +12 st |
 | Length | Env | Slice 4.1 ms | Slice 68 ms | Slice 259 ms | Slice 578 ms | Slice 1.02 s |
 | Length | Env, Clock 2 kHz | Slice 131 ms | Slice 2.17 s | Slice 8.29 s | Slice 18.5 s | Slice 32.8 s |
 | Length | Tape | 4.1 ms | 68 ms | 259 ms | 578 ms | 1.02 s |

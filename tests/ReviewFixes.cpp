@@ -27,7 +27,7 @@ TEST_CASE ("Frozen Slip keeps playing at its speed: 1x, 2x and Rev 1x", "[review
 {
     // Finding 1: frozen, the taps read the held history at speed - 1, so 1x froze to DC.
     struct Case { float modify; float speed; };
-    for (const auto c : { Case { 0.75f, 1.0f }, Case { 1.0f, 2.0f }, Case { 0.25f, 1.0f } })
+    for (const auto c : { Case { 0.5f, 1.0f }, Case { 1.0f, 2.0f }, Case { 0.48f, 1.0f } })   // noon 1x, full right 2x, just left of noon Rev 1x
     {
         CAPTURE (c.modify);
         timelooper::WetSlip slip;

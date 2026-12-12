@@ -34,7 +34,7 @@ TEST_CASE ("Readouts give real units that follow Clock and mode", "[readout]")
     s.wetModify = 1.0f;
     CHECK (describe (param::wetModify.id, s, topClock) == "Fwd +12 st");
     s.wetModify = 0.5f;
-    CHECK (describe (param::wetModify.id, s, topClock) == "Fwd -12 st");
+    CHECK (describe (param::wetModify.id, s, topClock) == "Fwd +0 st");
     s.wetModify = 0.0f;
     CHECK (describe (param::wetModify.id, s, topClock) == "Rev +12 st");
 
