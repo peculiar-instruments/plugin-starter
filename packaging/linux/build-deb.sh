@@ -10,7 +10,7 @@ cp "$WEB" "$BUILD.web.orig"
 trap 'cp "$BUILD.web.orig" "$WEB"; rm -f "$BUILD.web.orig"' EXIT
 sed -i 's/"libgtk-3\.so"/"libgtk-3.so.0"/; s/"libglib-2\.0\.so"/"libglib-2.0.so.0"/; s/"libwebkit2gtk-4\.1\.so"/"libwebkit2gtk-4.1.so.0"/; s/"libjavascriptcoregtk-4\.1\.so"/"libjavascriptcoregtk-4.1.so.0"/; s/"libsoup-3\.0\.so"/"libsoup-3.0.so.0"/' "$WEB"
 grep -q '"libwebkit2gtk-4.1.so.0"' "$WEB"
-CC=clang CXX=clang++ cmake -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release .
+CC=clang CXX=clang++ cmake -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache .
 cmake --build "$BUILD" --target Pamplejuce_Standalone Pamplejuce_VST3
 rm -rf "$PKG"
 mkdir -p "$PKG/DEBIAN" "$PKG/opt/peculiar-instruments/time-looper" "$PKG/usr/bin" "$PKG/usr/lib/vst3" "$PKG/usr/share/applications" "$PKG/usr/share/icons/hicolor/512x512/apps"

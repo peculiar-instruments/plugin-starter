@@ -8,7 +8,10 @@
 ## Build (any Linux box with podman)
 
     podman build -t time-looper-build -f packaging/linux/Containerfile packaging/linux
-    podman run --rm --userns=keep-id -e HOME=/tmp -v "$PWD":/src:Z time-looper-build ./packaging/linux/build-deb.sh
+    mkdir -p ~/.cache/ccache-time-looper
+    podman run --rm --userns=keep-id -e HOME=/tmp -e CCACHE_DIR=/ccache -v ~/.cache/ccache-time-looper:/ccache:Z -v "$PWD":/src:Z time-looper-build ./packaging/linux/build-deb.sh
+
+The compiler cache in `~/.cache/ccache-time-looper` means files that have not changed are never compiled again, even in a new build folder.
 
 Outputs in `build-linux/`:
 - `deb/time-looper_<version>_amd64.deb`: Standalone and VST3 for Ubuntu and Mint
@@ -25,6 +28,12 @@ The editor test opens the real window and WebView and floods it with MIDI CCs, s
     podman run --rm --userns=keep-id -e HOME=/tmp -v "$PWD":/src:Z -w /src time-looper-build xvfb-run -a ./Builds/linux-tests/Tests "[.editor]"
 
 Run one container at a time on the folder: `:Z` relabels it for the newest container, and a container already running can lose access to the files.
+
+## Quick loop while changing code
+
+    scripts/quick-vst3.sh
+
+Builds only the VST3 and the tests in `build-linux` (incremental, Release, cached), runs the MIDI, UI sync and thread tests, and installs the VST3 on the synth box. Give other test tags, host and user as arguments: `scripts/quick-vst3.sh "[midi]" synth synth`. Run the full suites before committing.
 
 ## Install the VST3 on another machine
 
