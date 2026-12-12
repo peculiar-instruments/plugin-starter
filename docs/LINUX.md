@@ -14,6 +14,12 @@ Outputs in `build-linux/`:
 - `deb/time-looper_<version>_amd64.deb`: Standalone and VST3 for Ubuntu and Mint
 - `time-looper-<version>-vst3-linux.tar.gz`: the VST3 bundle on its own
 
+## Tests (same container)
+
+    podman run --rm --userns=keep-id -e HOME=/tmp -v "$PWD":/src:Z -w /src time-looper-build bash -c 'CC=clang CXX=clang++ cmake -B Builds/linux-tests -G Ninja -DCMAKE_BUILD_TYPE=Release . && cmake --build Builds/linux-tests --target Tests && ./Builds/linux-tests/Tests'
+
+Add `-DTIMELOOPER_TUNING=ON` to the first `cmake` to test the listening build's tuning knobs too.
+
 ## Install the VST3 on another machine
 
     packaging/linux/install-vst3.sh <ssh host> [user]

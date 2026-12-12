@@ -192,6 +192,15 @@ include(PamplejuceIPP)
 # Everything related to the tests target
 pamplejuce_add_tests()
 
+# On Linux, juce_add_plugin gives the plugin its WebKit/GTK headers and the embedded
+# subprocess helper (NEEDS_WEB_BROWSER); the test executable compiles the same
+# juce_gui_extra, so it needs them too. Here rather than in cmake/Tests.cmake, which is the
+# upstream cmake-includes submodule.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(Tests PRIVATE juce::pkgconfig_JUCE_BROWSER_LINUX_DEPS)
+    juce_link_with_embedded_linux_subprocess(Tests)
+endif ()
+
 # The WebView knob's JavaScript test runs under ctest when Node is available (it is on CI).
 find_program(NODE_EXECUTABLE node)
 if (NODE_EXECUTABLE)
