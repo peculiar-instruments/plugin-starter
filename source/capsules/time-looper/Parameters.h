@@ -57,7 +57,7 @@ inline constexpr BoolParameter loopOverdub { "proto_loop_overdub", "Overdub", fa
 inline constexpr BoolParameter loopNoDub { "proto_loop_no_dub", "No Dub", false, 1 };
 // The wet channel's on/off (pedal: left footswitch, MIDI CC102). On by default.
 inline constexpr BoolParameter wetOn { "proto_wet_on", "Wet", true, 1 };
-// Dip switches (pp. 44-45; MIDI CC74, CC75) and the Loop Length toggle (p. 17; CC33).
+// Dip switches (pp. 44-45; MIDI CC75 Trails, CC74 Dry Kill) and the Loop Length toggle (p. 17; CC33).
 // Trails: switching the wet off lets its tail ring out instead of cutting it.
 inline constexpr BoolParameter trails { "proto_trails", "Trails", false, 1 };
 // Dry Kill: no clean signal at the output, even with the plugin bypassed.
