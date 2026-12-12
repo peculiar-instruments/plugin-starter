@@ -64,7 +64,8 @@ inline constexpr BoolParameter trails { "proto_trails", "Trails", false, 1 };
 inline constexpr BoolParameter dryKill { "proto_dry_kill", "Dry Kill", false, 1 };
 // Half Loop: the always-listening loop holds half as much (like the first-generation pedal).
 inline constexpr BoolParameter loopHalf { "proto_loop_half", "Half Loop", false, 1 };
-// Ramping dip switches (CC63, CC66, CC67): bounce Clock, bounce Mix. Sweep Top on = the
+// Ramping dip switches: bounce Clock (CC63), bounce Mix (no pedal CC; midi-map.json assigns
+// one), Sweep Top (CC66, the MIDI manual's B/T). Sweep Top on = the
 // knob's setting is the top of the bounce; off (the pedal's default) = the bottom.
 inline constexpr BoolParameter rampClock { "proto_ramp_clock", "Ramp Clock", false, 1 };
 inline constexpr BoolParameter rampMix { "proto_ramp_mix", "Ramp Mix", false, 1 };
