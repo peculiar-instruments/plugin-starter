@@ -21,8 +21,10 @@ namespace engine
 // looks is never lost. While learn is armed, the first CC to arrive is reported.
 //
 // MidiLearn, message thread: owns the mappings (one CC may drive several controls; a
-// control may be driven by several CCs) and turns what the inbox saw into parameter
-// changes, which the plugin applies as ordinary host parameter changes with gestures, so
+// control may be driven by several CCs), and the capsule's default CC map, which listens on
+// every channel and gives way to anything learned: a control with a learned mapping ignores
+// its default, and a learned CC (channel and number) moves only its learned controls. It
+// turns what the inbox saw into parameter changes, which the plugin applies as ordinary host parameter changes with gestures, so
 // automation, undo and the GUI all agree. It never touches the audio thread.
 
 constexpr int midiChannels = 16;
@@ -113,13 +115,22 @@ private:
     std::atomic<int> armed { notArmed };
 };
 
-// How a CC moves each kind of control (decided with thegdyne, 2026-12-09/10).
+// How a CC moves each kind of control. Set by the kind in midi/midi-map.json (decided with
+// thegdyne 2026-12-09/10, revised 2026-12-12 for the UC4: toggles follow the value).
 enum class MidiTarget
 {
-    continuous,   // knobs, Clock: 0..127 across the range; picks up after a load
-    switch3,      // 3-way switches: the pedal's values 0-1 / 2 / >2, or a button press steps and wraps
-    toggle,       // on/off: each button press toggles
-    momentary     // Overdub: on while the button is held (value >= 64)
+    continuous,   // knobs: 0..127 across the range; picks up after a load
+    switch3,      // the pedal's 3-way switches: its values 0-1 / 2 / >2, or a button press steps and wraps
+    choice,       // other named positions (Clock, ...): 0..127 split evenly; picks up after a load
+    toggle,       // on/off following the value: >= 64 on, < 64 off (Overdub: on while held)
+    trigger       // fires on a value >= 64; the release is ignored
+};
+
+struct MidiControl
+{
+    MidiTarget kind = MidiTarget::continuous;
+    int steps = 0;        // positions, for a choice
+    int defaultCc = -1;   // the default map's CC (any channel), or -1
 };
 
 class MidiLearn
@@ -132,7 +143,19 @@ public:
         bool operator== (const Mapping&) const = default;
     };
 
-    explicit MidiLearn (std::vector<MidiTarget> kinds) : targets (std::move (kinds)), pickup (targets.size(), false) {}
+    explicit MidiLearn (std::vector<MidiControl> controls) : targets (std::move (controls)), pickup (targets.size(), false)
+    {
+        defaultTarget.fill (-1);
+        for (std::size_t i = 0; i < targets.size(); ++i)
+            if (const auto cc = targets[i].defaultCc; cc >= 0 && cc < midiControllers)
+                defaultTarget[static_cast<std::size_t> (cc)] = static_cast<int> (i);
+    }
+
+    // The default map's CC for a control, or -1.
+    int defaultCc (int target) const noexcept
+    {
+        return target >= 0 && target < static_cast<int> (targets.size()) ? targets[static_cast<std::size_t> (target)].defaultCc : -1;
+    }
 
     std::size_t size() const noexcept { return targets.size(); }
 
@@ -165,6 +188,7 @@ public:
         std::erase_if (mappings, [&] (const Mapping& m) { return m.target == target; });
     }
 
+    // Forgetting a control's mappings, or all of them, gives its default back.
     void forgetAll()
     {
         const std::scoped_lock lock (mutex);
@@ -230,14 +254,35 @@ public:
                 skip = -1;
                 return;
             }
+            auto slotLearned = false;
             for (const auto& m : mappings)
                 if (m.slot == slot)
+                {
+                    slotLearned = true;
                     move (m.target, reading, rises, presses, current, set);
+                }
+            // The default map, on every channel, for a control with nothing learned. A CC
+            // (channel and number) that has been learned belongs to its learned controls.
+            if (const auto target = defaultTarget[static_cast<std::size_t> (midiControllerOf (slot))];
+                target >= 0 && !slotLearned && !learnedLocked (target))
+                move (target, reading, rises, presses, current, set);
         });
         skip = -1;
     }
 
+    // Whether a control has a learned mapping (and so its default is off).
+    bool learned (int target) const
+    {
+        const std::scoped_lock lock (mutex);
+        return learnedLocked (target);
+    }
+
 private:
+    bool learnedLocked (int target) const
+    {
+        return std::any_of (mappings.begin(), mappings.end(), [&] (const Mapping& m) { return m.target == target; });
+    }
+
     void learnLocked (int slot, int target)
     {
         std::erase_if (mappings, [&] (const Mapping& m) { return m.target == target; });
@@ -250,7 +295,7 @@ private:
     {
         const auto index = static_cast<std::size_t> (target);
         const auto now = static_cast<float> (current (target));
-        switch (targets[index])
+        switch (targets[index].kind)
         {
             case MidiTarget::continuous:
             {
@@ -290,18 +335,34 @@ private:
                 set (target, static_cast<float> (goal) / 2.0f);
                 return;
             }
-            case MidiTarget::toggle:
-                if (rises % 2 == 1)
-                    set (target, now >= 0.5f ? 0.0f : 1.0f);
+            case MidiTarget::choice:
+            {
+                const auto steps = std::max (targets[index].steps, 2);
+                const auto position = std::clamp (static_cast<int> (std::lround (now * static_cast<float> (steps - 1))), 0, steps - 1);
+                const auto goal = std::min (reading.value * steps / 128, steps - 1);
+                if (pickup[index])
+                {
+                    if (goal != position)
+                        return;
+                    pickup[index] = false;
+                }
+                set (target, static_cast<float> (goal) / static_cast<float> (steps - 1));
                 return;
-            case MidiTarget::momentary:
+            }
+            case MidiTarget::toggle:
                 set (target, reading.value >= 64 ? 1.0f : 0.0f);
+                return;
+            case MidiTarget::trigger:
+                // A press (even one released before this look), or another value >= 64.
+                if (rises > 0 || reading.value >= 64)
+                    set (target, 1.0f);
                 return;
         }
     }
 
     mutable std::mutex mutex;
-    std::vector<MidiTarget> targets;
+    std::vector<MidiControl> targets;
+    std::array<int, midiControllers> defaultTarget {};
     std::vector<bool> pickup;
     std::vector<Mapping> mappings;
     std::array<int, midiSlots> seenRises {};

@@ -5,6 +5,7 @@
 #include "dsp/SafetyClip.h"
 #include "params/Params.h"
 #include "capsules/time-looper/Parameters.h"
+#include "capsules/time-looper/MidiMap.h"
 #include <algorithm>
 #include <limits>
 #include <locale>
@@ -20,7 +21,6 @@ constexpr auto draftOutputGainId = "draft_output_gain";
 // MIDI learn mappings, saved beside the parameters: <MIDI_MAP><MAP param channel cc/></MIDI_MAP>.
 // Channel is 1..16 as people count them.
 constexpr auto midiMapTag = "MIDI_MAP";
-constexpr auto momentaryIds = std::array { "proto_loop_overdub" };
 
 struct ParameterBounds
 {
@@ -140,26 +140,39 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
     return layout;
 }
 
-// How MIDI moves each parameter, in getParameters() order.
-std::vector<engine::MidiTarget> midiTargets (const juce::AudioProcessor& processor)
+// How MIDI moves each parameter, and its default CC, in getParameters() order. Both come
+// from midi/midi-map.json (capsules/time-looper/MidiMap.h), which covers every parameter.
+std::vector<engine::MidiControl> midiTargets (const juce::AudioProcessor& processor)
 {
-    std::vector<engine::MidiTarget> kinds;
+    using timelooper::midimap::MapKind;
+    using timelooper::midimap::MapValues;
+    std::vector<engine::MidiControl> controls;
     for (const auto* p : processor.getParameters())
     {
         const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*> (p);
         const auto id = ranged != nullptr ? ranged->getParameterID() : juce::String();
-        if (dynamic_cast<const juce::AudioParameterBool*> (p) != nullptr)
+        const auto* entry = timelooper::midimap::find (id.toStdString());
+        jassert (entry != nullptr);   // MidiMap.h checks this at compile time
+        if (entry == nullptr)
         {
-            const auto momentary = std::any_of (momentaryIds.begin(), momentaryIds.end(), [&] (const char* m) { return id == m; });
-            kinds.push_back (momentary ? engine::MidiTarget::momentary : engine::MidiTarget::toggle);
+            controls.push_back ({});
             continue;
         }
-        // The pedal's 3-way switches are stepped parameters with three positions.
-        const auto& range = ranged->getNormalisableRange();
-        const auto threeWay = range.interval >= 1.0f && juce::approximatelyEqual (range.end - range.start, 2.0f);
-        kinds.push_back (threeWay ? engine::MidiTarget::switch3 : engine::MidiTarget::continuous);
+        const auto kind = [&] {
+            if (entry->reaction == timelooper::midimap::MapReaction::continuous)
+                return engine::MidiTarget::continuous;
+            switch (entry->kind)
+            {
+                case MapKind::toggle: return engine::MidiTarget::toggle;
+                case MapKind::trigger: return engine::MidiTarget::trigger;
+                case MapKind::choice: return entry->values == MapValues::pedal ? engine::MidiTarget::switch3 : engine::MidiTarget::choice;
+                case MapKind::continuous: break;
+            }
+            return engine::MidiTarget::continuous;
+        }();
+        controls.push_back ({ kind, entry->options, entry->cc });
     }
-    return kinds;
+    return controls;
 }
 
 const std::atomic<float>& raw (juce::AudioProcessorValueTreeState& state, const char* id)
@@ -236,10 +249,16 @@ juce::var PluginProcessor::midiState() const
         list.append ("CC " + juce::String (engine::midiControllerOf (m.slot)) + (channel > 1 ? " ch " + juce::String (channel) : juce::String()));
         mappings->setProperty (id, list);
     }
+    // The default map's CC, for controls with nothing learned.
+    auto* defaults = new juce::DynamicObject();
+    for (int index = 0; index < all.size(); ++index)
+        if (const auto cc = learn.defaultCc (index); cc >= 0 && !learn.learned (index))
+            defaults->setProperty (idOf (index), "CC " + juce::String (cc));
     auto* state = new juce::DynamicObject();
     const auto armed = learn.armed();
     state->setProperty ("learning", armed >= 0 ? idOf (armed) : juce::String());
     state->setProperty ("mappings", juce::var (mappings));
+    state->setProperty ("defaults", juce::var (defaults));
     return juce::var (state);
 }
 

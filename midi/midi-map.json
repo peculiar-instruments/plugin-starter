@@ -10,7 +10,7 @@
     { "id": "proto_mix", "name": "Mix", "kind": "continuous", "cc": 15, "source": "pedal" },
     { "id": "proto_loop_length", "name": "Length", "kind": "continuous", "cc": 16, "source": "pedal" },
     { "id": "proto_wet_modify", "name": "Modify", "kind": "continuous", "cc": 17, "source": "pedal" },
-    { "id": "proto_clock", "name": "Clock", "kind": "choice", "options": ["2 kHz", "3 kHz", "4 kHz", "6 kHz", "8 kHz", "12 kHz", "16 kHz", "24 kHz", "32 kHz", "48 kHz", "64 kHz"], "cc": 18, "source": "pedal" },
+    { "id": "proto_clock", "name": "Clock", "kind": "choice", "options": ["2 kHz", "3 kHz", "4 kHz", "6 kHz", "8 kHz", "12 kHz", "16 kHz", "24 kHz", "32 kHz", "48 kHz", "64 kHz"], "cc": 18, "source": "pedal", "reaction": "continuous" },
     { "id": "proto_loop_modify", "name": "Modify", "kind": "continuous", "cc": 19, "source": "pedal" },
     { "id": "proto_ramp_speed", "name": "Ramp Speed", "kind": "continuous", "cc": 20, "source": "pedal" },
     { "id": "proto_wet_mode", "name": "Wet Mode", "kind": "choice", "options": ["Reverb", "Delay", "Slip"], "cc": 21, "source": "pedal", "values": "pedal" },

@@ -4,7 +4,9 @@ import { getNativeFunction } from "./index.js";
 // click) any control: MIDI Learn arms it, then move a knob or press a button on your
 // controller and it's mapped. Right-clicking the armed control again, or Escape, cancels.
 // The menu also forgets one control's mapping or all of them. Mapped controls wear a small
-// "CC 21" badge. The plugin does the learning; this page only asks and shows.
+// "CC 21" badge. Controls with nothing learned follow the default CC map
+// (midi/midi-map.json), shown in the menu; forgetting gives the default back. The plugin
+// does the learning; this page only asks and shows.
 const learn = getNativeFunction("midiLearn");
 const cancelLearn = getNativeFunction("midiCancelLearn");
 const forget = getNativeFunction("midiForget");
@@ -12,7 +14,7 @@ const forgetAll = getNativeFunction("midiForgetAll");
 const readState = getNativeFunction("midiState");
 
 export function setUpMidiLearn() {
-  let state = { learning: "", mappings: {} };
+  let state = { learning: "", mappings: {}, defaults: {} };
   let menu = null;
 
   const controlOf = target => target instanceof Element ? target.closest("[data-param]") : null;
@@ -109,12 +111,14 @@ export function setUpMidiLearn() {
         || control.querySelector("[role=radiogroup]")?.getAttribute("aria-label")
         || control.querySelector("button")?.textContent)?.trim();
       if (name) items.push({ hint: name });
+      const fallback = state.defaults?.[id];
+      if (fallback) items.push({ hint: `Default: ${fallback}, any channel` });
       items.push({ label: "MIDI Learn", run: () => learn(id) });
       const mapped = mappingsOf(id);
       if (mapped.length) items.push({ label: `Forget ${mapped.join(", ")}`, run: () => forget(id) });
     }
     if (state.learning) items.push({ label: "Cancel MIDI Learn", run: () => cancelLearn() });
-    if (anyMappings()) items.push({ label: "Forget all MIDI mappings", run: () => forgetAll() });
+    if (anyMappings()) items.push({ label: "Forget all learned mappings (defaults return)", run: () => forgetAll() });
     if (items.some(item => !item.hint)) openMenu(event.clientX, event.clientY, items);
     else closeMenu();
   });

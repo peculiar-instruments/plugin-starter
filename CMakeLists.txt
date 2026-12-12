@@ -111,6 +111,10 @@ pamplejuce_shared_code_defaults()
 file(GLOB_RECURSE SourceFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/source/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/source/*.h")
 target_sources(SharedCode INTERFACE ${SourceFiles})
 
+# The default MIDI CC map, generated from midi/midi-map.json (also read by uc4ctl).
+include("${CMAKE_CURRENT_SOURCE_DIR}/midi/MidiMap.cmake")
+timelooper_midi_map(SharedCode "${CMAKE_CURRENT_SOURCE_DIR}/midi/midi-map.json" "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
 # Adds a BinaryData target for embedding assets into the binary
 juce_add_binary_data(TimeLooperUI
     HEADER_NAME TimeLooperUI.h

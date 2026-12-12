@@ -61,7 +61,8 @@ public:
     void midiCancelLearn();
     void midiForget (const juce::String& id);
     void midiForgetAll();
-    // { learning: id or "", mappings: { id: [ "CC 21", "CC 7 ch 2" ] } } for the UI.
+    // { learning: id or "", mappings: { id: [ "CC 21", "CC 7 ch 2" ] }, defaults: { id: "CC 14" } } for
+    // the UI; defaults lists the default map's CC for controls with nothing learned.
     juce::var midiState() const;
     // Applies the CCs that arrived since the last call. Runs on a 10 ms timer; public so
     // tests can call it without a message loop.

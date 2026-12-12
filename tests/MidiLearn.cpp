@@ -133,7 +133,7 @@ TEST_CASE ("MIDI learn: one CC can drive several controls", "[midi]")
     CHECK (value (p, "proto_mix") == Catch::Approx (1.0f));
 }
 
-TEST_CASE ("MIDI learn: a button toggles on/off controls, each press", "[midi]")
+TEST_CASE ("MIDI learn: on/off controls follow the value (a toggle-mode button)", "[midi]")
 {
     Fixture f;
     auto& p = f.processor;
@@ -144,9 +144,9 @@ TEST_CASE ("MIDI learn: a button toggles on/off controls, each press", "[midi]")
 
     send (p, { { 1, 40, 127 } });
     CHECK (value (p, "proto_wet_freeze") > 0.5f);
-    send (p, { { 1, 40, 0 } });                    // release: no change
+    send (p, { { 1, 40, 127 } });                  // on again: stays on
     CHECK (value (p, "proto_wet_freeze") > 0.5f);
-    send (p, { { 1, 40, 127 }, { 1, 40, 0 } });   // a quick tap inside one look still counts
+    send (p, { { 1, 40, 0 } });
     CHECK (value (p, "proto_wet_freeze") < 0.5f);
 }
 
@@ -300,7 +300,7 @@ TEST_CASE ("MIDI learn: mappings are saved with the project, and controls pick u
     send (p, { { 1, 23, 0 } });
     CHECK (value (p, "proto_wet_mode") == Catch::Approx (0.0f));
 
-    // Buttons need no pickup: each press toggles.
+    // On/off controls need no pickup: they follow the value.
     send (p, { { 1, 24, 127 } });
     CHECK (value (p, "proto_wet_freeze") > 0.5f);
 
