@@ -137,9 +137,12 @@ export function createLoopDisplay(canvas, fields) {
     }
   }
 
-  let last = 0;
+  // The snapshot crosses to the processor and back, so it goes at most 20 times a second;
+  // drawing keeps the display's frame rate with the latest one.
+  const snapshotMs = 1000 / 20;
+  let last = 0, lastSnapshot = -Infinity;
   function tick(time) {
-    poll();
+    if (time - lastSnapshot >= snapshotMs) { lastSnapshot = time; poll(); }
     if (time - last > 250) { last = time; refreshText(); }
     writeStatus();
     draw();
