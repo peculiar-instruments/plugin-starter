@@ -32,6 +32,10 @@ scripts/release.sh
 Fix every compile warning. CI (`.github/workflows/build_and_test.yml`) runs the build, tests,
 pluginval and auval on macOS for pull requests and pushes to `main`.
 
+## Branches
+
+Before changing anything, check the branch. Never edit on `main` or on a plugin branch such as `reel`: start a new branch named for the idea first (`git switch -c <plugin>-<idea>`), commit there, and push it.
+
 ## Doc ownership
 
 | File | Owner |
