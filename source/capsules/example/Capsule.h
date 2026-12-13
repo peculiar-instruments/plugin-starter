@@ -15,6 +15,10 @@
 // The example capsule: Output Gain, ramped, nothing else. At 0 dB it passes audio through.
 namespace capsule
 {
+// The editor's size: the page (style.css) is drawn at this size.
+inline constexpr int editorWidth = 360;
+inline constexpr int editorHeight = 280;
+
 struct Settings
 {
     float gainDb = param::outputGain.defaultValue;
