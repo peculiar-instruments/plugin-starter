@@ -7,7 +7,6 @@
 #include <capsules/time-looper/TimeLooperCapsule.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <filesystem>
 #include <set>
 
 namespace
@@ -57,7 +56,9 @@ struct Fixture
     PluginProcessor processor;
 };
 
-const auto mapFile = std::filesystem::path (__FILE__).parent_path().parent_path() / "midi" / "midi-map.json";
+// juce::File, not std::filesystem: Apple marks std::filesystem unavailable below macOS 10.15,
+// and the plugin targets earlier.
+const auto mapFile = juce::File (__FILE__).getParentDirectory().getParentDirectory().getChildFile ("midi").getChildFile ("midi-map.json");
 }
 
 TEST_CASE ("MIDI map: every host parameter has exactly one entry, and every entry is a host parameter", "[midi][midimap]")
@@ -85,7 +86,7 @@ TEST_CASE ("MIDI map: every host parameter has exactly one entry, and every entr
     }
 
     // The table the plugin was built with is the file in the repo: same entries, same CCs.
-    const auto json = juce::JSON::parse (juce::File (juce::String (mapFile.string())));
+    const auto json = juce::JSON::parse (mapFile);
     const auto* list = json["parameters"].getArray();
     REQUIRE (list != nullptr);
     int inThisBuild = 0;
