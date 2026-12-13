@@ -366,6 +366,35 @@ TEST_CASE ("MIDI learn engine: 3-way switches take 0-1 / 2 / above 2, or step on
     }
 }
 
+TEST_CASE ("MIDI learn engine: a button steps a pedal choice of any size; values split evenly past 3", "[midi][engine]")
+{
+    for (const auto positions : { 2, 4, 5 })
+    {
+        CAPTURE (positions);
+        Engine e { { engine::MidiTarget::switch3, positions } };
+        e.teach (0, 1, 21, 0);
+        const auto top = static_cast<float> (positions - 1);
+
+        // A button (0, then 127, then 0) steps through every position and wraps.
+        e.cc (1, 21, 0);
+        REQUIRE (e[0] == Catch::Approx (0.0f));
+        for (int press = 1; press <= positions + 1; ++press)
+        {
+            e.cc (1, 21, 127);
+            CHECK (e[0] == Catch::Approx (static_cast<float> (press % positions) / top));
+            e.cc (1, 21, 0);   // release: stays
+            CHECK (e[0] == Catch::Approx (static_cast<float> (press % positions) / top));
+        }
+
+        // Values split 0-127 evenly, as a plain choice does.
+        e.cc (1, 21, 127);
+        e.cc (1, 21, 126);
+        CHECK (e[0] == Catch::Approx (1.0f));
+        e.cc (1, 21, 5);
+        CHECK (e[0] == Catch::Approx (0.0f));
+    }
+}
+
 TEST_CASE ("MIDI learn engine: a choice splits 0-127 evenly between its positions", "[midi][engine]")
 {
     Engine e { { engine::MidiTarget::choice, 4 } };
