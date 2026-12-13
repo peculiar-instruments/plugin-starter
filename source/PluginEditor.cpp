@@ -63,6 +63,20 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                                             [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
                                                 completion (owner.midiState());
                                             })
+                       // Typed values: each control's readout in its own units...
+                       .withNativeFunction ("describeParameters",
+                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                auto* texts = new juce::DynamicObject();
+                                                if (const auto* ids = args.isEmpty() ? nullptr : args[0].getArray())
+                                                    for (const auto& id : *ids)
+                                                        texts->setProperty (id.toString(), owner.describeParameter (id.toString()));
+                                                completion (juce::var (texts));
+                                            })
+                       // ...and where to put a control for a value typed in those units.
+                       .withNativeFunction ("positionForText",
+                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
+                                                completion (args.size() < 2 ? juce::var() : owner.positionForText (args[0].toString(), args[1].toString()));
+                                            })
                        // The page has handled the last frame of parameter values (WebParameterSync).
                        .withEventListener ("pluginFrameHandled",
                                            [this] (const juce::var&) {

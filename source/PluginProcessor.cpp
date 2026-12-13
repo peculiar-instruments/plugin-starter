@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "params/MidiMap.h"
+#include "params/TypedValue.h"
 #include <algorithm>
 #include <locale>
 #include <sstream>
@@ -183,6 +184,74 @@ float PluginProcessor::value (const void* parameter) const noexcept
             return atomic->load (std::memory_order_relaxed);
     jassertfalse;
     return 0.0f;
+}
+
+//==============================================================================
+// Typed values (params/TypedValue.h): what a control's readout says, and where a value typed
+// into it puts the control.
+
+namespace
+{
+// A capsule may describe its controls itself:
+//   static std::string describe (std::string_view id, const Settings&)
+// returning "" for the default readout. Optional; the example capsule doesn't.
+template <typename C>
+concept DescribesControls = requires (std::string_view id, const capsule::Settings& s) {
+    { C::describe (id, s) } -> std::convertible_to<std::string>;
+};
+
+template <typename C, typename Get>
+std::string capsuleText (std::string_view id, Get&& get)
+{
+    if constexpr (DescribesControls<C>)
+        return std::string (C::describe (id, C::read (get)));
+    else
+        return {};
+}
+}
+
+template <typename Get>
+std::string PluginProcessor::describe (std::string_view id, Get&& get) const
+{
+    if (auto text = capsuleText<capsule::Capsule> (id, get); !text.empty())
+        return text;
+    for (const auto* p : capsule::param::floats)
+        if (id == p->id)
+            return params::readout (*p, get (*p));
+    for (const auto* p : capsule::param::stepped)
+        if (id == p->id)
+            return params::readout (*p, get (*p));
+    return {};
+}
+
+juce::String PluginProcessor::describeParameter (const juce::String& id) const
+{
+    return juce::String (describe (id.toStdString(), getter()));
+}
+
+juce::var PluginProcessor::positionForText (const juce::String& id, const juce::String& text) const
+{
+    auto* parameter = parameters.getParameter (id);
+    const auto* target = parameters.getRawParameterValue (id);
+    if (parameter == nullptr || target == nullptr)
+        return {};
+    const auto key = id.toStdString();
+    // The readout as it would be with this control at `position` and everything else as now.
+    const auto describeAt = [&] (float position) {
+        const auto moved = parameter->convertFrom0to1 (position);
+        const auto get = [&] (const auto& entry) {
+            for (const auto& [k, atomic] : values)
+                if (k == &entry)
+                    return atomic == target ? moved : atomic->load (std::memory_order_relaxed);
+            return 0.0f;
+        };
+        return describe (key, get);
+    };
+    const auto current = parameter->getValue();
+    if (describeAt (current).empty())
+        return {};
+    const auto position = params::typed::positionFor (text.toStdString(), describeAt, current);
+    return position ? static_cast<double> (*position) : -1.0;
 }
 
 //==============================================================================
