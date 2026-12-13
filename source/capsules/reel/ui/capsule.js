@@ -1,5 +1,6 @@
 import { getNativeFunction, getSliderState, getToggleState } from "./index.js";
 import { pluginText } from "./plugin-text.js";
+import { announceLocal } from "./local-state.js";
 import { createValueEntry } from "./value-entry.js";
 
 // REEL's panel, ported from reel-uc4-prototype.html: a parameter-driven tape-machine canvas on
@@ -552,24 +553,6 @@ function createMachine(pane, canvas, states, labels, toast) {
     });
 
   requestAnimationFrame(draw);
-}
-
-// JUCE's slider and toggle states tell their listeners only about values the plugin sends,
-// and the plugin doesn't send back a change the page made (WebParameterSync: the page
-// already shows it). Every control here redraws from its listeners, so a change made on this
-// page (a drag, a click, a typed value, a canvas gesture) is announced to them here too.
-function announceLocal(state) {
-  if (!state || state.announcesLocal) return state;
-  state.announcesLocal = true;
-  for (const setter of ["setNormalisedValue", "setValue"]) {
-    if (typeof state[setter] !== "function") continue;
-    const set = state[setter].bind(state);
-    state[setter] = value => {
-      set(value);
-      state.valueChangedEvent.callListeners();
-    };
-  }
-  return state;
 }
 
 export function build(panel, data) {
