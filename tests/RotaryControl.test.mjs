@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
+// JUCE's interop library is loaded fresh from its text for each test (it reads
+// window.__JUCE__ when it loads). The page's own modules import each other, so they load
+// from their files.
 async function importSource(path) {
+  if (path.startsWith("../source/ui/")) return import(new URL(path, import.meta.url).href);
   const source = await readFile(new URL(path, import.meta.url));
   return import(`data:text/javascript;base64,${source.toString("base64")}`);
 }
@@ -295,5 +299,70 @@ test("a stepped knob takes typing when the plugin reads the text, and lands on a
   } finally {
     delete globalThis.document;
     delete globalThis.window;
+  }
+});
+
+test("value entry works on any readout: plain numbers, the plugin's units, invalid text, Escape", async () => {
+  globalThis.document = { createElement: element };
+  try {
+    const { createValueEntry } = await importSource("../source/ui/value-entry.js");
+    const sent = [];
+    const state = {
+      properties: { start: 0, end: 200, skew: 1, label: "%" },
+      position: 0.25,
+      getScaledValue() { return this.position * 200; },
+      sliderDragStarted() { sent.push("start"); },
+      setNormalisedValue(v) { this.position = v; sent.push(v); },
+      sliderDragEnded() { sent.push("end"); },
+    };
+    const readout = element("span");
+    readout.textContent = "50 %";
+
+    const plain = createValueEntry(state, { readout });
+    assert.equal(plain.entry.className, "value-entry");
+    assert.equal(plain.entry.hidden, true);
+    readout.trigger("dblclick");
+    assert.equal(plain.entry.hidden, false);
+    assert.equal(readout.hidden, true);
+    assert.equal(plain.entry.value, "50");
+    plain.entry.value = "lots";
+    await plain.entry.events.get("keydown")({ key: "Enter", preventDefault() {} });
+    assert.equal(plain.entry.attributes.get("aria-invalid"), "true");
+    plain.entry.value = "150 %";
+    await plain.entry.events.get("keydown")({ key: "Enter", preventDefault() {} });
+    assert.deepEqual(sent, ["start", 0.75, "end"]);
+    assert.equal(plain.entry.hidden, true);
+    assert.equal(readout.hidden, false);
+
+    readout.trigger("dblclick");
+    plain.entry.value = "10";
+    plain.entry.trigger("keydown", { key: "Escape" });
+    assert.equal(plain.entry.hidden, true);
+    assert.equal(state.position, 0.75);
+
+    // With the plugin reading the text: units in the box, -1 is invalid, a position is set.
+    const typedReadout = element("span");
+    typedReadout.textContent = "~1.20 s";
+    const asked = [];
+    const parse = text => { asked.push(text); return Promise.resolve(text === "2 s" ? 0.5 : -1); };
+    const committed = [];
+    const typed = createValueEntry(state, { readout: typedReadout, parse, commit: p => committed.push(p) });
+    typedReadout.trigger("dblclick");
+    assert.equal(typed.entry.value, "1.20 s");
+    typed.entry.value = "soon";
+    await typed.entry.events.get("keydown")({ key: "Enter", preventDefault() {} });
+    assert.equal(typed.entry.attributes.get("aria-invalid"), "true");
+    typed.entry.value = "2 s";
+    await typed.entry.events.get("keydown")({ key: "Enter", preventDefault() {} });
+    assert.deepEqual(asked, ["soon", "2 s"]);
+    assert.deepEqual(committed, [0.5]);
+    assert.equal(typed.entry.hidden, true);
+
+    // A control that doesn't take typing now doesn't open.
+    const closed = createValueEntry(state, { readout: element("span"), accepts: () => false });
+    closed.open();
+    assert.equal(closed.entry.hidden, true);
+  } finally {
+    delete globalThis.document;
   }
 });
