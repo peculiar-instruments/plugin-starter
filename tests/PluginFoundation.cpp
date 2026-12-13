@@ -1,4 +1,4 @@
-#include "dsp/OutputGain.h"
+#include <OutputGain.h>
 #include <Capsule.h>
 #include <PluginProcessor.h>
 #include <bit>
@@ -21,7 +21,7 @@ bool isFinite (float value)
 
 std::vector<float> renderGain (double sampleRate, int blockSize, float startDb, float targetDb)
 {
-    dsp::OutputGain gain;
+    capsule::OutputGain gain;
     gain.prepare (sampleRate, startDb);
 
     std::vector<float> left (2400, 0.75f);
@@ -207,7 +207,7 @@ TEST_CASE ("Bypass preserves dry audio and re-enable ramps to gain changed durin
 
 TEST_CASE ("A gain ramp retargets from the last rendered sample", "[gain]")
 {
-    dsp::OutputGain gain;
+    capsule::OutputGain gain;
     gain.prepare (48000.0, 0.0f);
     std::array<float, 960> input;
     std::array<float, 960> left {};

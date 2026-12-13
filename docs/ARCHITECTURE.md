@@ -21,7 +21,7 @@ Stereo out; the input is mono or stereo. In `PluginProcessor::processBlock`:
 1. MIDI CCs are applied to parameters (`receiveMidi`, see SPEC.md "MIDI control").
 2. A mono input is copied to the right channel.
 3. The capsule's `process`, in place. The example capsule applies Output Gain
-   (`dsp/OutputGain.h`): -60 to 0 dB, ramped over 20 ms to each new value, linear in
+   (`OutputGain.h` in the capsule): -60 to 0 dB, ramped over 20 ms to each new value, linear in
    amplitude. At its default (0 dB) the plugin passes audio through unchanged.
 
 No latency, no tail. Bypassed (`processBlockBypassed`), MIDI is still applied and a mono input

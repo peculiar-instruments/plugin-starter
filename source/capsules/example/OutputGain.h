@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-namespace dsp
+namespace capsule
 {
 class OutputGain
 {

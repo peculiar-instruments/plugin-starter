@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../../dsp/OutputGain.h"
+#include "OutputGain.h"
 #include "Parameters.h"
 
 // A capsule's DSP (source/capsules/<name>/Capsule.h). Every capsule uses the same file names and
@@ -42,6 +42,6 @@ public:
     }
 
 private:
-    dsp::OutputGain gain;
+    OutputGain gain;
 };
 }
