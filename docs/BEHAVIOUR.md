@@ -61,6 +61,10 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 - [x] Ramping (pp. 46-47): a slow modulator that sweeps a knob between two positions by itself. v1 targets Clock and Mix only; it runs on host samples counted by the central clock. Ramp Mix is ours, not the pedal's: the pedal's ramping cannot target Mix (the Mix knob becomes the ramp speed while ramping, p. 47), so Ramp Mix has an assigned CC (87). **Sweep** switch in v1: up = the knob's setting is the top of the bounce, down = it is the bottom (needed for the common chorus/vibrato use: Clock near max, Smooth on, bounce just below the top). Polarity post-v1. Tests: Ramping.cpp [ramp].
 - [x] The small switches (pp. 14-17): Fade (overdubs decay), Direct micro-loop, Trails, Dry kill, No dub. In v1; players rely on them. Tests: "Fade makes the loop fade a little on each overdubbed pass, and only while overdubbing", "Direct adds the clean loop beside a routed loop, and nothing before the loop plays", "With Trails, switching the wet off lets the tail ring out but takes nothing new in", "Dry Kill removes the clean signal, also when bypassed", "No Dub replaces the loop with what is played while overdubbing".
 
+## Listening controls
+
+- [x] **v1 ships with the listening controls visible** (thegdyne, 2026-12-13): the Tuning and Reverb panels (Fade Floor, Rev Algo, Type, the five voicing knobs, Reset Knobs, reverb presets) are in every build by default (`TIMELOOPER_TUNING` on in CMakeLists.txt, CI included). No control is hidden. `-DTIMELOOPER_TUNING=OFF` still builds without them.
+
 ## MIDI control (engine feature, every capsule)
 
 - [x] **MIDI learn** on every control: right-click (or learn mode), move a hardware control, mapped. One armed at a time, first CC wins, Escape or second right-click cancels, re-learn replaces, unlearn and clear all. One CC can drive several controls. Tests: MidiLearn.cpp [midi] ("arm a control...", "first CC wins, cancel, re-learn replaces, forget", "one CC can drive several controls").

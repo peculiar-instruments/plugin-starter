@@ -1,8 +1,6 @@
 #include "capsules/time-looper/Parameters.h"
 #include <PluginProcessor.h>
 #include <catch2/catch_test_macros.hpp>
-#include <filesystem>
-#include <fstream>
 #include <sstream>
 
 // docs/CONTROLS.md is generated from the plugin: every parameter, its range, default and
@@ -15,7 +13,8 @@ namespace
 {
 namespace param = timelooper::param;
 
-const auto docs = std::filesystem::path (__FILE__).parent_path().parent_path() / "docs";
+// juce::File, not std::filesystem: Apple marks std::filesystem unavailable below macOS 10.15.
+const auto docs = juce::File (__FILE__).getParentDirectory().getParentDirectory().getChildFile ("docs");
 
 juce::RangedAudioParameter& find (PluginProcessor& p, const char* id)
 {
@@ -156,7 +155,8 @@ std::string controlsDoc()
 
 TEST_CASE ("Write docs/CONTROLS.md from the plugin", "[.write-controls-doc]")
 {
-    std::ofstream (docs / "CONTROLS.md", std::ios::binary) << controlsDoc();
-    SUCCEED ("wrote " << (docs / "CONTROLS.md").string());
+    const auto file = docs.getChildFile ("CONTROLS.md");
+    REQUIRE (file.replaceWithText (juce::String (controlsDoc()), false, false, "\n"));
+    SUCCEED ("wrote " << file.getFullPathName());
 }
 #endif

@@ -145,11 +145,9 @@ set_target_properties(TimeLooperUI PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 # MacOS only: Cleans up folder and target organization on Xcode.
 pamplejuce_xcode_prettify()
 
-# Prototype-only tuning knobs (the Tuning panel): for dialling in a constant by ear.
-# Each one is deleted once its value is chosen and written into the code. Off by default,
-# so a normal build never saves them into projects; scripts/build-local.sh (the listening
-# build) turns them on.
-option(TIMELOOPER_TUNING "Prototype-only tuning knobs (Tuning panel)" OFF)
+# The listening controls (the Tuning and Reverb panels). On by default: v1 ships with them
+# visible (thegdyne, 2026-12-13). -DTIMELOOPER_TUNING=OFF builds without them.
+option(TIMELOOPER_TUNING "Listening controls (Tuning and Reverb panels)" ON)
 
 # This is where you can set preprocessor definitions for JUCE and your plugin
 target_compile_definitions(SharedCode
