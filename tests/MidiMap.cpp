@@ -225,7 +225,8 @@ TEST_CASE ("MIDI map: Clock follows the CC across its range; Smooth decides whet
     send (p, { { 1, cc, 64 } });
     auto& clock = parameter (p, "proto_clock");
     const auto position = static_cast<double> (clock.convertFrom0to1 (clock.getValue()));
-    CHECK (position == Catch::Approx (64.0 / 127.0 * 10.0));   // between step 5 and step 6
+    // 64 is in 12k's range (54-69), which spans positions 4.5 to 5.5 from CC 53.5 to 69.5.
+    CHECK (position == Catch::Approx (4.5 + (64.0 - 53.5) / 16.0));   // between step 5 and step 6
 
     // Smooth on: the rate lands between the steps. Smooth off: on step 5.
     const auto smoothOn = timelooper::Capsule::tickRateAt (position, true);
@@ -237,6 +238,49 @@ TEST_CASE ("MIDI map: Clock follows the CC across its range; Smooth decides whet
     CHECK (value (p, "proto_clock") == Catch::Approx (1.0f));
     send (p, { { 1, cc, 0 } });
     CHECK (value (p, "proto_clock") == Catch::Approx (0.0f));
+}
+
+TEST_CASE ("MIDI map: every CC18 value lands on the Clock step of the MIDI manual's range (p. 8)", "[midi][midimap]")
+{
+    Fixture f;
+    auto& p = f.processor;
+    const auto cc = ccOf ("proto_clock");
+    auto& clock = parameter (p, "proto_clock");
+    for (int v = 0; v <= 127; ++v)
+    {
+        send (p, { { 1, cc, v } });
+        const auto step = static_cast<int> (std::lround (clock.convertFrom0to1 (clock.getValue())));
+        int expected = 0;
+        while (v > timelooper::clockCcTops[static_cast<std::size_t> (expected)])
+            ++expected;
+        CAPTURE (v);
+        CHECK (step == expected);
+    }
+}
+
+TEST_CASE ("MIDI map: Ramp Shape takes the MIDI manual's CC25 ranges for its five shapes and morphs between them", "[midi][midimap]")
+{
+    Fixture f;
+    auto& p = f.processor;
+    const auto cc = ccOf ("proto_ramp_shape");
+    const auto shapeAt = [&] (int v) {
+        send (p, { { 1, cc, v } });
+        return value (p, "proto_ramp_shape") * 4.0f;   // 0 Triangle .. 4 Smooth Random
+    };
+    CHECK (shapeAt (0) == Catch::Approx (0.0f));
+    CHECK (shapeAt (127) == Catch::Approx (4.0f));
+    // Each range's nearest whole shape is that range's shape: 0-14, 15-54, 55-80, 81-126, 127.
+    for (const auto& [v, shape] : { std::pair { 14, 0 }, std::pair { 15, 1 }, std::pair { 54, 1 }, std::pair { 55, 2 },
+                                    std::pair { 80, 2 }, std::pair { 81, 3 }, std::pair { 126, 3 }, std::pair { 127, 4 } })
+    {
+        CAPTURE (v);
+        CHECK (std::lround (shapeAt (v)) == shape);
+    }
+    // Between shapes it morphs: 34 lies between Square's range edges, not on a whole shape.
+    const auto between = shapeAt (34);
+    CHECK (between > 0.5f);
+    CHECK (between < 1.5f);
+    CHECK_FALSE (between == Catch::Approx (std::round (between)));
 }
 
 TEST_CASE ("MIDI map: other choices split 0-127 evenly between their positions", "[midi][midimap]")

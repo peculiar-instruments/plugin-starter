@@ -17,6 +17,11 @@ namespace timelooper
 inline constexpr std::array<double, 11> clockStepsKHz { 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0 };
 inline constexpr double clockScale = 62.5 / 64.0;
 
+// MIDI CC ranges (MIDI manual p. 8): the highest CC value of each Clock step, 2k to 64k, and of
+// each Ramp Shape (CC25: Triangle, Square, Sine, Random, Smooth Random).
+inline constexpr std::array<int, 11> clockCcTops { 4, 15, 28, 40, 53, 69, 83, 95, 109, 121, 127 };
+inline constexpr std::array<int, 5> rampShapeCcTops { 14, 54, 80, 126, 127 };
+
 inline double clockStepHz (int step) noexcept
 {
     const auto index = static_cast<std::size_t> (std::clamp (step, 0, static_cast<int> (clockStepsKHz.size()) - 1));

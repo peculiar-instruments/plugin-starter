@@ -58,7 +58,7 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 
 ## Pedal options
 
-- [ ] Ramping (pp. 46-47): a slow modulator that sweeps a knob between two positions by itself. v1 targets Clock and Mix only; it runs on host samples counted by the central clock. **Sweep** switch in v1: up = the knob's setting is the top of the bounce, down = it is the bottom (needed for the common chorus/vibrato use: Clock near max, Smooth on, bounce just below the top). Polarity post-v1.
+- [ ] Ramping (pp. 46-47): a slow modulator that sweeps a knob between two positions by itself. v1 targets Clock and Mix only; it runs on host samples counted by the central clock. Ramp Mix is ours, not the pedal's: the pedal's ramping cannot target Mix (the Mix knob becomes the ramp speed while ramping, p. 47), so Ramp Mix has an assigned CC (87). **Sweep** switch in v1: up = the knob's setting is the top of the bounce, down = it is the bottom (needed for the common chorus/vibrato use: Clock near max, Smooth on, bounce just below the top). Polarity post-v1.
 - [ ] The small switches (pp. 14-17): Fade (overdubs decay), Direct micro-loop, Trails, Dry kill, No dub. In v1; players rely on them.
 
 ## MIDI control (engine feature, every capsule)
@@ -70,7 +70,7 @@ v1 matches the reference pedal's behaviour, described from its public user manua
   - toggle: flips on each press, a value crossing from below 64 to 64 or above; the release is ignored. Put toggles on momentary buttons (127 on press, 0 on release): a toggle-mode button sends 64 or more only every second press. Revised 2026-12-12 back to the 9 Dec behaviour: following the value drifted out of step with the controller (defaults that start on such as Wet, mouse changes, project loads, the same control pinned on several controller pages).
   - Overdub (`"reaction": "momentary"` in the map): on while held, value >= 64 on, < 64 off.
   - trigger (Reset Knobs): fires on a value >= 64; the release is ignored.
-  - choice: the pedal's 3-way switches (CC21 Wet Mode, CC22 Routing, CC23 Loop Mode, CC32 Spread On, marked `"values": "pedal"`) take the pedal's values 0-1 / 2 / >2, and a button press (127 after 0) steps to the next position and wraps; put them on buttons, since an encoder sweep jumps straight to position 3. Rev Algo and Type split 0-127 evenly between their positions. Clock is a choice on the controller but reacts as continuous (`"reaction": "continuous"` in the map): 0-127 across the full range, rounded to the 11 steps unless Smooth is on, so Ramping and hand sweeps glide with Smooth on.
+  - choice: the pedal's 3-way switches (CC21 Wet Mode, CC22 Routing, CC23 Loop Mode, CC32 Spread On, marked `"values": "pedal"`) take the pedal's values 0-1 / 2 / >2, and a button press (127 after 0) steps to the next position and wraps; put them on buttons, since an encoder sweep jumps straight to position 3. Rev Algo and Type split 0-127 evenly between their positions. Clock is a choice on the controller but reacts as continuous (`"reaction": "continuous"` in the map): each step takes the MIDI manual's CC18 range (p. 8: 2k 0-4, 3k 5-15, 4k 16-28, 6k 29-40, 8k 41-53, 12k 54-69, 16k 70-83, 24k 84-95, 32k 96-109, 48k 110-121, 64k 122-127), moving linearly between the range edges, rounded to the steps unless Smooth is on, so Ramping and hand sweeps glide with Smooth on. Ramp Shape (CC25) does the same with the manual's ranges for its five shapes (0-14, 15-54, 55-80, 81-126, 127) and morphs between them.
 - [x] **No pickup** (decided 2026-12-12): a mapped control jumps to the incoming CC value, after a project or preset load too. There is no catch-up.
 - [ ] Mappings saved with the project state, schema-versioned (rule 13).
 - [ ] Realtime: CCs are applied on the audio thread inside processBlock from lock-free tables, with no gestures, so a VST3 host hears them through that process call (the 2026-12-12 Bitwig hang, docs/MIDI.md) (rules 3, 11).
@@ -86,9 +86,10 @@ Footswitch hold and latch timing, 122 preset slots (host presets instead), true 
 
 ## Post-v1
 
-- **Required first after v1: internal channel sync** (p. 17), where loop length follows wet Time, or wet Time steps relate to loop length. Kept out of v1 to keep the first delivery simple, but matching the pedal requires it, so it is committed, not optional. It is the first thing delivered once the key v1 items are in.
-- Classic mode (bendy delay, ringing reverb, aliased slip, degrading loops) (p. 42).
-- Ramping on Time, Modify and Length.
+- **Required first after v1: internal channel sync** (p. 17, CC31), where loop length follows wet Time, or wet Time steps relate to loop length. Kept out of v1 to keep the first delivery simple, but matching the pedal requires it, so it is committed, not optional. It is the first thing delivered once the key v1 items are in.
+- Classic mode (bendy delay, ringing reverb, aliased slip, degrading loops) (p. 42; CC71).
+- Ramping on Time, Modify and Length (dip switches CC61 Time, CC62 wet Modify, CC64 loop Modify, CC65 Length), and Bounce (CC66: off = a one-time ramp when the pedal turns on, p. 47).
+- MISO (CC72), Latch (CC76) and expression Polarity (CC68).
 - **Host sync milestone** on the same central clock: Sync/Free switch, note-value delay times (DAW set, 1/64 to bars, straight, dotted, triplet), bar-locked looping, tempo-change behaviour, what Clock does while synced (#8).
 - Reverb A/B wash studies, musical-sophistication benchmarks, extra reverb controls (damping, modulation, degradation, placement) (#10, #13).
 - Surround, binaural and Ambisonics outputs (#10).

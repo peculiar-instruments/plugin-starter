@@ -25,7 +25,7 @@ Readouts are what the plugin shows under the knob, at the default settings (Cloc
 | Tone | `proto_tone` | Knob | 0 to 100 % | 100 % | All |
 | Balance | `proto_level_balance` | Knob | 0 to 100 % | 50 % | All |
 | Direct | `proto_direct_loop` | Knob | 0 to 100 % | 0 % | All |
-| Width | `proto_stereo_width` | Knob | 0 to 100 % | 50 % | All |
+| Width | `proto_stereo_width` | Knob | 0 to 100 % | 100 % | All |
 | Ramp Speed | `proto_ramp_speed` | Knob | 0 to 100 % | 50 % | All |
 | Ramp Shape | `proto_ramp_shape` | Knob | 0 to 100 % | 0 % | All |
 | Fade Floor | `proto_tune_fade_floor` | Knob | -24 to -1 dB | -14 dB | Listening build |

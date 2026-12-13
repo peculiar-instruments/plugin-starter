@@ -33,8 +33,8 @@ inline constexpr FloatParameter levelBalance { "proto_level_balance", "Balance",
 // Direct micro-loop: how much clean loop is heard beside the wet when the loop is routed
 // into the wet. 0% = none (the loop is 100% wet, the pedal's default), 100% = unity.
 inline constexpr FloatParameter directLoop { "proto_direct_loop", "Direct", 0.0f, 100.0f, 0.0f, 1.0f, "%", 1 };
-// Stereo Width (CC24): how far Spread pans the wet channel.
-inline constexpr FloatParameter stereoWidth { "proto_stereo_width", "Width", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
+// Stereo Width (CC24): how far Spread pans the wet channel. Default max, as the pedal (p. 14).
+inline constexpr FloatParameter stereoWidth { "proto_stereo_width", "Width", 0.0f, 100.0f, 100.0f, 1.0f, "%", 1 };
 // Ramping (pp. 46-47): bounce speed (CC20) and waveform (CC25, five shapes that morph).
 inline constexpr FloatParameter rampSpeed { "proto_ramp_speed", "Ramp Speed", 0.0f, 100.0f, 50.0f, 1.0f, "%", 1 };
 inline constexpr FloatParameter rampShape { "proto_ramp_shape", "Ramp Shape", 0.0f, 100.0f, 0.0f, 1.0f, "%", 1 };
@@ -55,7 +55,7 @@ inline constexpr BoolParameter loopOn { "proto_loop_on", "Loop", false, 1 };
 inline constexpr BoolParameter loopOverdub { "proto_loop_overdub", "Overdub", false, 1 };
 // Overdubbing replaces the loop instead of adding to it (pedal dip switch, MIDI CC77).
 inline constexpr BoolParameter loopNoDub { "proto_loop_no_dub", "No Dub", false, 1 };
-// The wet channel's on/off (pedal: left footswitch, MIDI CC102). On by default.
+// The wet channel's on/off (pedal: left footswitch, MIDI CC103). On by default.
 inline constexpr BoolParameter wetOn { "proto_wet_on", "Wet", true, 1 };
 // Dip switches (pp. 44-45; MIDI CC75 Trails, CC74 Dry Kill) and the Loop Length toggle (p. 17; CC33).
 // Trails: switching the wet off lets its tail ring out instead of cutting it.
@@ -65,7 +65,7 @@ inline constexpr BoolParameter dryKill { "proto_dry_kill", "Dry Kill", false, 1 
 // Half Loop: the always-listening loop holds half as much (like the first-generation pedal).
 inline constexpr BoolParameter loopHalf { "proto_loop_half", "Half Loop", false, 1 };
 // Ramping dip switches: bounce Clock (CC63), bounce Mix (no pedal CC; midi-map.json assigns
-// one), Sweep Top (CC66, the MIDI manual's B/T). Sweep Top on = the
+// one), Sweep Top (CC67, the MIDI manual's B/T). Sweep Top on = the
 // knob's setting is the top of the bounce; off (the pedal's default) = the bottom.
 inline constexpr BoolParameter rampClock { "proto_ramp_clock", "Ramp Clock", false, 1 };
 inline constexpr BoolParameter rampMix { "proto_ramp_mix", "Ramp Mix", false, 1 };

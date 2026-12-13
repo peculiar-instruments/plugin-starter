@@ -175,6 +175,10 @@ std::vector<engine::MidiControl> midiTargets (const juce::AudioProcessor& proces
             return engine::MidiTarget::continuous;
         }();
         controls.push_back ({ kind, entry->options, entry->cc });
+        if (id == timelooper::param::clock.id)
+            controls.back().zoneTops = timelooper::clockCcTops;
+        else if (id == timelooper::param::rampShape.id)
+            controls.back().zoneTops = timelooper::rampShapeCcTops;
     }
     return controls;
 }

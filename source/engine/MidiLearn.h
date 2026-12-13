@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <mutex>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -57,6 +58,11 @@ struct MidiControl
     MidiTarget kind = MidiTarget::continuous;
     int steps = 0;        // positions, for a choice
     int defaultCc = -1;   // the default map's CC (any channel), or -1
+    // For a continuous control with named points (Clock's steps, Ramp Shape's shapes): the
+    // highest CC value of each point's range, left to right. Each range lands on its point,
+    // and values move linearly between the range edges, so a step rounds to the published
+    // range and a morph or Smooth still glides. Empty = 0..127 evenly across the range.
+    std::span<const int> zoneTops {};
 };
 
 class MidiLearn
@@ -241,6 +247,25 @@ private:
         learnedTargets.store (controls, std::memory_order_release);
     }
 
+    // 0..1 for a CC value, by zone (MidiControl::zoneTops): the edge between zones k and k+1
+    // (top k + 0.5) is position (k + 0.5) / (points - 1); CC 0 is 0 and CC 127 is 1.
+    static float zonePosition (std::span<const int> tops, int value) noexcept
+    {
+        const auto last = static_cast<float> (tops.size() - 1);
+        const auto v = static_cast<float> (value);
+        auto fromX = 0.0f, fromY = 0.0f;
+        for (std::size_t k = 0; k + 1 < tops.size(); ++k)
+        {
+            const auto x = static_cast<float> (tops[k]) + 0.5f;
+            const auto y = (static_cast<float> (k) + 0.5f) / last;
+            if (v < x)
+                return fromY + (y - fromY) * (v - fromX) / (x - fromX);
+            fromX = x;
+            fromY = y;
+        }
+        return fromY + (1.0f - fromY) * (v - fromX) / (127.0f - fromX);
+    }
+
     template <typename Current, typename Set>
     void move (int target, int value, int before, Current& current, Set& set) noexcept
     {
@@ -249,7 +274,7 @@ private:
         switch (control.kind)
         {
             case MidiTarget::continuous:
-                set (target, static_cast<float> (value) / 127.0f);
+                set (target, control.zoneTops.empty() ? static_cast<float> (value) / 127.0f : zonePosition (control.zoneTops, value));
                 return;
             case MidiTarget::switch3:
             {
