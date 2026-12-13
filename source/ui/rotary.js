@@ -1,11 +1,15 @@
+import { createValueEntry } from "./value-entry.js";
+
 const clampUnit = value => Math.max(0, Math.min(1, value));
-const decimalNumber = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 
 // Pixels of vertical travel for the full range. Shift divides the speed by fineFactor.
 export const dragPixels = 200;
 export const fineFactor = 10;
 // How long a knob moved from outside (MIDI, automation) shows its value.
 export const valueHoldMs = 1500;
+// How long a readout request may go unanswered before the knob asks again (a reply that
+// never came would otherwise stop its readout; WebParameterSync resends after a second).
+export const readoutTimeoutMs = 1000;
 
 // Standard plugin knob:
 // - drag up = more, down = less (vertical only), and the drag keeps going when the
@@ -13,8 +17,9 @@ export const valueHoldMs = 1500;
 // - Shift while dragging = fine adjustment, can be pressed or released mid-drag
 // - double-click (or Option/Alt-click) resets to the default
 // - arrow keys, Page Up/Down, Home/End when focused; Shift + arrows = fine
-// - double-click the value text to type a value: in the readout's own units ("2.5 s",
-//   "40 ms", "800 Hz") where the plugin describes the knob, else as a plain number
+// - double-click the value text to type a value (value-entry.js): in the readout's own
+//   units ("2.5 s", "40 ms", "800 Hz") where the plugin describes the knob
+//   (plugin-text.js), else as a plain number
 //
 // `format`, if given, turns the knob position (0..1) into its readout, or a promise of it
 // (the plugin describes the knob in real units). An empty result falls back to the
@@ -33,7 +38,6 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   const name = document.createElement("label");
   const dial = document.createElement("div");
   const value = document.createElement("button");
-  const entry = document.createElement("input");
   control.className = "control";
   name.htmlFor = id;
   dial.className = "dial";
@@ -48,23 +52,31 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   value.type = "button";
   value.disabled = true;
 
-  entry.className = "rotary-entry";
-  entry.type = "text";
-  entry.inputMode = parse ? "text" : "decimal";
-  entry.hidden = true;
+  // Stepped knobs take typing only where the plugin reads the text (a rate, say, landing on
+  // the nearest step).
+  const typing = createValueEntry(state, {
+    readout: value,
+    parse,
+    accepts: () => !(stepCount && !parse),
+    commit: position => setWithGesture(snap(position)),
+    className: "rotary-entry",
+  });
+  const { entry } = typing;
   control.append(dial, name, value, entry);
 
   let ready = false;
-  let entryTicket = 0;   // which box (and which Enter in it) a reply from `parse` is for
   const stepCount = valueLabels.length > 1 ? valueLabels.length - 1 : 0;
-  // Stepped knobs take typing only where the plugin reads the text (a rate, say, landing on
-  // the nearest step).
   if (!stepCount || parse) value.title = parse ? "Double-click to type a value, in these units or others (2.5 s, 40 ms, 800 Hz)" : "Double-click to enter a value";
   // Scale ticks round the knob: one per step for a short stepped list, else ten
   // divisions. The stylesheet draws them from this angle.
   dial.style.setProperty("--tick", `${270 / (stepCount && stepCount <= 12 ? stepCount : 10)}deg`);
 
-  let formatTicket = 0;
+  // At most one readout request in flight (format asks the plugin, and each reply is a
+  // message from the plugin to the page, as WebParameterSync limits): a render meanwhile
+  // asks once more when the reply comes, for the knob as it is then.
+  let asking = false;
+  let askAgain = false;
+  let request = 0;
   // Steps when the knob is stepped and stepping now; 0 = continuous.
   const steps = () => (stepCount && snaps() ? stepCount : 0);
   const snap = normalised => (steps() ? Math.round(normalised * stepCount) / stepCount : normalised);
@@ -95,12 +107,38 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
       show(plain);
       return;
     }
-    // Keep the last readout until the new one arrives; only the latest request counts.
+    // Keep the last readout until the new one arrives.
     if (!value.textContent) show(plain);
-    const ticket = ++formatTicket;
-    Promise.resolve(format(normalised)).then(
-      text => { if (ticket === formatTicket) show(text || plain); },
-      () => { if (ticket === formatTicket) show(plain); });
+    describe();
+  }
+
+  function describe() {
+    if (asking) {
+      askAgain = true;
+      return;
+    }
+    asking = true;
+    const mine = ++request;
+    const normalised = snap(state.getNormalisedValue());
+    const plain = displayText(normalised);
+    // Done with this request: on its reply, or when it has taken too long. Only the latest
+    // request's reply is shown.
+    const done = () => {
+      if (mine !== request || !asking) return;
+      asking = false;
+      if (askAgain) {
+        askAgain = false;
+        describe();
+      }
+    };
+    const timer = setTimeout(done, readoutTimeoutMs);
+    Promise.resolve()
+      .then(() => format(normalised))
+      .then(text => { if (mine === request) show(text || plain); }, () => { if (mine === request) show(plain); })
+      .finally(() => {
+        clearTimeout(timer);
+        done();
+      });
   }
 
   function show(text) {
@@ -181,74 +219,9 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
     setWithGesture(keys[event.key]);
   });
 
-  function openEntry() {
-    if (stepCount && !parse) return; // stepped knobs: drag, arrows or double-click the knob
-    if (value.disabled || !entry.hidden) return;
-    ++entryTicket;   // a reply still on its way from an earlier box doesn't count
-    // Start from what the readout says, so the units are there to edit.
-    entry.value = parse && value.textContent ? value.textContent.replace(/^~/, "") : String(state.getScaledValue());
-    entry.removeAttribute("aria-invalid");
-    value.hidden = true;
-    entry.hidden = false;
-    entry.focus();
-    entry.select();
-  }
-
-  function closeEntry(restoreFocus) {
-    if (entry.hidden) return;
-    ++entryTicket;
-    value.hidden = false;
-    entry.hidden = true;
-    if (restoreFocus) value.focus();
-  }
-
-  value.addEventListener("dblclick", openEntry);
   value.addEventListener("click", event => {
     if (event.altKey) reset();
-    else if (event.detail === 0) openEntry();
-  });
-  entry.addEventListener("blur", () => closeEntry(false));
-  entry.addEventListener("input", () => entry.removeAttribute("aria-invalid"));
-  entry.addEventListener("keydown", async event => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeEntry(true);
-      return;
-    }
-    if (event.key !== "Enter") return;
-    event.preventDefault();
-    const text = entry.value.trim();
-    if (parse) {
-      const ticket = ++entryTicket;
-      let position;
-      try {
-        position = await parse(text);
-      } catch {
-        position = -1;
-      }
-      if (ticket !== entryTicket || entry.hidden) return;
-      if (typeof position === "number" && position >= 0) {
-        setWithGesture(snap(position));
-        closeEntry(true);
-        return;
-      }
-      if (typeof position === "number") {
-        entry.setAttribute("aria-invalid", "true");
-        return;
-      }
-    }
-    // A plain number on the parameter's own scale; its unit may follow ("40 %").
-    const { start, end, skew, label } = state.properties;
-    const plain = label && text.toLowerCase().endsWith(label.toLowerCase()) ? text.slice(0, -label.length).trim() : text;
-    const number = Number(plain);
-    if (!decimalNumber.test(plain) || !Number.isFinite(number)) {
-      entry.setAttribute("aria-invalid", "true");
-      return;
-    }
-
-    const fraction = clampUnit((number - start) / (end - start));
-    setWithGesture(Math.pow(fraction, skew));
-    closeEntry(true);
+    else if (event.detail === 0) typing.open();
   });
 
   // Moved from outside the window (MIDI, automation, the host): show the value in place of
