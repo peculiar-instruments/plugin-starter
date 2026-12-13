@@ -247,10 +247,7 @@ public:
             // Feedback path: Low Cut, High Cut, Age / Dust.
             tapeL = highCutFilter[0].process (lowCutFilter[0].process (tapeL));
             tapeR = highCutFilter[1].process (lowCutFilter[1].process (tapeR));
-            float dropout = 1.0f, addL = 0.0f, addR = 0.0f;
-            age.next (ageAmount.next (t.age), dropout, addL, addR);
-            tapeL = tapeL * dropout + addL;
-            tapeR = tapeR * dropout + addR;
+            age.process (ageAmount.next (t.age), tapeL, tapeR);
 
             // Write: dry + feedback through the tape stock. The stage saturates, which keeps
             // 110 % feedback bounded.
@@ -336,6 +333,7 @@ private:
             grains.reset();
             diffuser.clear();
             stage.reset();
+            age.reset();
             for (auto& f : lowCutFilter)
                 f.reset();
             for (auto& f : highCutFilter)

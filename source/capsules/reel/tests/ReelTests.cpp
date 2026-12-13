@@ -479,6 +479,34 @@ TEST_CASE ("REEL diffuse: an echo spreads out when Diffuse is up", "[capsule][re
     CHECK (spread (50.0f) > spread (0.0f));
 }
 
+TEST_CASE ("REEL age: wear darkens and thins, keeps the mids, and adds no clicks", "[capsule][reel][age]")
+{
+    const auto level = [] (float hz, float age) {
+        capsule::Capsule dsp;
+        auto s = cleanTape();
+        s.ageDust = age;
+        dsp.prepare (rate, s);
+        auto audio = sine (2 * second, rate, hz, 0.3f);
+        render (dsp, s, audio);
+        return rms (audio.left, second / 2);
+    };
+    CHECK (level (10000.0f, 100.0f) < level (10000.0f, 0.0f) * 0.25f);
+    CHECK (level (10000.0f, 20.0f) < level (10000.0f, 0.0f));
+    CHECK (level (1000.0f, 100.0f) > level (1000.0f, 0.0f) * 0.6f);
+    CHECK (level (60.0f, 100.0f) < level (60.0f, 0.0f) * 0.5f);
+
+    capsule::Capsule dsp;
+    auto s = cleanTape();
+    s.ageDust = 100.0f;
+    dsp.prepare (rate, s);
+    Stereo audio (4 * second);
+    render (dsp, s, audio);
+    float peak = 0.0f;
+    for (const auto x : audio.left)
+        peak = std::max (peak, std::abs (x));
+    CHECK (peak < 0.01f);
+}
+
 TEST_CASE ("REEL granular: grains play, shift pitch and burst on transients", "[capsule][reel][granular]")
 {
     SECTION ("continuous grains at Grain Mix 100 %")
