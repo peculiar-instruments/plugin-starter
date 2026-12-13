@@ -3,6 +3,7 @@
 // most once with its latest value, and nothing more is sent until the page has handled the
 // last frame. Headless: the page is a stand-in that counts what it is sent.
 
+#include "helpers/test_helpers.h"
 #include <PluginProcessor.h>
 #include <WebParameterSync.h>
 #include <catch2/catch_approx.hpp>
@@ -57,14 +58,14 @@ TEST_CASE ("UI sync: a burst of 1000 changes sends nothing until the frame, then
     WebParameterSync sync ([&] { ++page.frames; });
     linkAll (sync, processor, page);
 
-    auto& gain = parameter (processor, "output_gain");
+    auto& gain = parameter (processor, test::knob().id);
     for (int i = 0; i < 1000; ++i)
         gain.setValueNotifyingHost (static_cast<float> (i % 128) / 127.0f);
     CHECK (page.total() == 0);   // never from the parameter callback
 
     CHECK (sync.sendFrame() == 1);
-    CHECK (page.count["output_gain"] == 1);
-    CHECK (page.last["output_gain"] == Catch::Approx (gain.convertFrom0to1 (static_cast<float> (999 % 128) / 127.0f)));
+    CHECK (page.count[test::knob().id] == 1);
+    CHECK (page.last[test::knob().id] == Catch::Approx (gain.convertFrom0to1 (static_cast<float> (999 % 128) / 127.0f)));
     CHECK (page.frames == 1);
 
     // Nothing changed: nothing sent, no frame.
@@ -79,7 +80,7 @@ TEST_CASE ("UI sync: the next frame waits until the page has handled the last, o
     Page page;
     WebParameterSync sync ([&] { ++page.frames; });
     linkAll (sync, processor, page);
-    auto& gain = parameter (processor, "output_gain");
+    auto& gain = parameter (processor, test::knob().id);
 
     gain.setValueNotifyingHost (0.1f);
     REQUIRE (sync.sendFrame() == 1);
@@ -91,8 +92,8 @@ TEST_CASE ("UI sync: the next frame waits until the page has handled the last, o
     CHECK (sync.sendFrame() == 0);
     sync.frameHandled();   // sends now if a frame's time has passed, else at the next tick
     sync.sendFrame();
-    CHECK (page.count["output_gain"] == 2);
-    CHECK (page.last["output_gain"] == Catch::Approx (gain.convertFrom0to1 (0.99f)));
+    CHECK (page.count[test::knob().id] == 2);
+    CHECK (page.last[test::knob().id] == Catch::Approx (gain.convertFrom0to1 (0.99f)));
     REQUIRE (sync.waitingForPage());
 
     // A page that never answers (hidden, reloading) still gets the next frame after a second.
@@ -108,14 +109,14 @@ TEST_CASE ("UI sync: when the page answers late, the waiting frame goes with the
     Page page;
     WebParameterSync sync ([&] { ++page.frames; });
     linkAll (sync, processor, page);
-    auto& gain = parameter (processor, "output_gain");
+    auto& gain = parameter (processor, test::knob().id);
 
     gain.setValueNotifyingHost (0.1f);
     REQUIRE (sync.sendFrame() == 1);
     gain.setValueNotifyingHost (0.2f);
     juce::Thread::sleep (static_cast<int> (WebParameterSync::frameMs) + 10);
     sync.frameHandled();   // no tick needed
-    CHECK (page.count["output_gain"] == 2);
+    CHECK (page.count[test::knob().id] == 2);
     CHECK (page.frames == 2);
 }
 
@@ -125,7 +126,7 @@ TEST_CASE ("UI sync: changes from another thread are noted on the message thread
     Page page;
     WebParameterSync sync ([&] { ++page.frames; });
     linkAll (sync, processor, page);
-    auto& gain = parameter (processor, "output_gain");
+    auto& gain = parameter (processor, test::knob().id);
 
     std::thread other ([&] {
         for (int i = 0; i <= 1000; ++i)
@@ -136,7 +137,7 @@ TEST_CASE ("UI sync: changes from another thread are noted on the message thread
     juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
     CHECK (page.total() == 0);   // still only noted
     CHECK (sync.sendFrame() == 1);
-    CHECK (page.last["output_gain"] == Catch::Approx (gain.convertFrom0to1 (1.0f)));
+    CHECK (page.last[test::knob().id] == Catch::Approx (gain.convertFrom0to1 (1.0f)));
 }
 
 TEST_CASE ("UI sync: a move made on the page is not sent back to it", "[ui][sync]")
@@ -148,11 +149,11 @@ TEST_CASE ("UI sync: a move made on the page is not sent back to it", "[ui][sync
     std::size_t index = 0;
     for (auto* p : processor.getParameters())
     {
-        if (dynamic_cast<juce::RangedAudioParameter*> (p)->getParameterID() == "output_gain")
+        if (dynamic_cast<juce::RangedAudioParameter*> (p)->getParameterID() == test::knob().id)
             break;
         ++index;
     }
-    auto& gain = parameter (processor, "output_gain");
+    auto& gain = parameter (processor, test::knob().id);
 
     sync.beginGesture (index);
     sync.setFromPage (index, gain.convertFrom0to1 (0.25f));

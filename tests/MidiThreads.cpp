@@ -4,6 +4,7 @@
 // editor open that is a thread inside the plug-in, not the host's: a host can hang its
 // audio thread on that.
 
+#include "helpers/test_helpers.h"
 #include <PluginProcessor.h>
 #include <params/MidiMap.h>
 #include <catch2/catch_test_macros.hpp>
@@ -65,9 +66,9 @@ TEST_CASE ("MIDI threads: a CC moves its parameter on the audio thread, never th
     PluginProcessor processor;
     processor.prepareToPlay (48000.0, 256);
     Threads threads;
-    auto& gain = parameter (processor, "output_gain");
+    auto& gain = parameter (processor, test::knob().id);
     gain.addListener (&threads);
-    const auto cc = midimap::find ("output_gain")->cc;
+    const auto cc = test::knobCc();
 
     play (processor, threads, 300, [&] (int b) {
         juce::MidiBuffer midi;
@@ -86,22 +87,23 @@ TEST_CASE ("MIDI threads: a learned CC also moves its parameter on the audio thr
 {
     PluginProcessor processor;
     processor.prepareToPlay (48000.0, 256);
-    processor.midiLearn ("output_gain");
+    processor.midiLearn (test::knob().id);
+    const auto cc = test::freeCcs()[0];
     {
         juce::AudioBuffer<float> buffer (2, 256);
         juce::MidiBuffer midi;
-        midi.addEvent (juce::MidiMessage::controllerEvent (3, 70, 1), 0);
+        midi.addEvent (juce::MidiMessage::controllerEvent (3, cc, 1), 0);
         processor.processBlock (buffer, midi);
         processor.applyMidi();
     }
-    REQUIRE (processor.midiState()["mappings"]["output_gain"].size() == 1);
+    REQUIRE (processor.midiState()["mappings"][test::knob().id].size() == 1);
 
     Threads threads;
-    auto& gain = parameter (processor, "output_gain");
+    auto& gain = parameter (processor, test::knob().id);
     gain.addListener (&threads);
     play (processor, threads, 200, [&] (int b) {
         juce::MidiBuffer midi;
-        midi.addEvent (juce::MidiMessage::controllerEvent (3, 70, (b * 5) % 128), 0);
+        midi.addEvent (juce::MidiMessage::controllerEvent (3, cc, (b * 5) % 128), 0);
         return midi;
     });
     gain.removeListener (&threads);

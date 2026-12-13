@@ -2,6 +2,7 @@
 // parameter, no CC twice, every channel, and learned mappings overriding the default until
 // forgotten. How each kind of control reacts is tested on the engine in MidiLearn.cpp.
 
+#include "helpers/test_helpers.h"
 #include <PluginProcessor.h>
 #include <params/MidiMap.h>
 #include <catch2/catch_approx.hpp>
@@ -10,7 +11,7 @@
 
 namespace
 {
-constexpr auto gainId = "output_gain";
+using test::knobId;
 
 struct Cc
 {
@@ -51,8 +52,9 @@ int ccOf (const char* id)
 
 struct Fixture
 {
-    Fixture() { processor.prepareToPlay (48000.0, 64); }
+    Fixture() { test::knob(); processor.prepareToPlay (48000.0, 64); }
     PluginProcessor processor;
+    const std::array<int, 8> cc = test::freeCcs();   // CCs to learn
 };
 
 // The capsule's map, as CMakeLists.txt built it (CAPSULE_MIDI_MAP). juce::File, not
@@ -114,12 +116,12 @@ TEST_CASE ("MIDI map: continuous controls follow 0-127 across the range", "[midi
 {
     Fixture f;
     auto& p = f.processor;
-    const auto cc = ccOf (gainId);
+    const auto cc = test::knobCc();
     for (const auto v : { 0, 64, 127, 1 })
     {
         send (p, { { 1, cc, v } });
         CAPTURE (v);
-        CHECK (value (p, gainId) == Catch::Approx (static_cast<float> (v) / 127.0f));
+        CHECK (value (p, knobId) == Catch::Approx (static_cast<float> (v) / 127.0f));
     }
 }
 
@@ -127,51 +129,51 @@ TEST_CASE ("MIDI map: a CC on any channel reaches the mapped parameter", "[midi]
 {
     Fixture f;
     auto& p = f.processor;
-    const auto cc = ccOf (gainId);
+    const auto cc = test::knobCc();
     send (p, { { 16, cc, 127 } });
-    CHECK (value (p, gainId) == Catch::Approx (1.0f));
+    CHECK (value (p, knobId) == Catch::Approx (1.0f));
     send (p, { { 1, cc, 0 } });
-    CHECK (value (p, gainId) == Catch::Approx (0.0f));
+    CHECK (value (p, knobId) == Catch::Approx (0.0f));
     send (p, { { 9, cc, 64 } });
-    CHECK (value (p, gainId) == Catch::Approx (64.0f / 127.0f));
+    CHECK (value (p, knobId) == Catch::Approx (64.0f / 127.0f));
 }
 
 TEST_CASE ("MIDI map: a learned mapping overrides the default, and forgetting brings it back", "[midi][midimap]")
 {
     Fixture f;
     auto& p = f.processor;
-    const auto cc = ccOf (gainId);
-    CHECK (p.midiState()["defaults"][gainId].toString() == "CC " + juce::String (cc));
+    const auto cc = test::knobCc();
+    CHECK (p.midiState()["defaults"][knobId].toString() == "CC " + juce::String (cc));
 
-    p.midiLearn (gainId);
-    send (p, { { 1, 40, 10 } });
-    CHECK (p.midiState()["defaults"][gainId].isVoid());
-    send (p, { { 1, 40, 0 } });
+    p.midiLearn (knobId);
+    send (p, { { 1, f.cc[0], 10 } });
+    CHECK (p.midiState()["defaults"][knobId].isVoid());
+    send (p, { { 1, f.cc[0], 0 } });
     send (p, { { 1, cc, 127 } });   // the default no longer moves it
-    CHECK (value (p, gainId) == Catch::Approx (0.0f));
+    CHECK (value (p, knobId) == Catch::Approx (0.0f));
 
-    p.midiForget (gainId);
+    p.midiForget (knobId);
     send (p, { { 1, cc, 127 } });
-    CHECK (value (p, gainId) == Catch::Approx (1.0f));
+    CHECK (value (p, knobId) == Catch::Approx (1.0f));
 
-    p.midiLearn (gainId);
-    send (p, { { 1, 40, 10 } });
+    p.midiLearn (knobId);
+    send (p, { { 1, f.cc[0], 10 } });
     p.midiForgetAll();   // "clear all" restores every default
     send (p, { { 1, cc, 0 } });
-    CHECK (value (p, gainId) == Catch::Approx (0.0f));
-    CHECK (p.midiState()["defaults"][gainId].toString() == "CC " + juce::String (cc));
+    CHECK (value (p, knobId) == Catch::Approx (0.0f));
+    CHECK (p.midiState()["defaults"][knobId].toString() == "CC " + juce::String (cc));
 }
 
 TEST_CASE ("MIDI map: Note messages are not part of the map", "[midi][midimap]")
 {
     Fixture f;
     auto& p = f.processor;
-    const auto before = value (p, gainId);
+    const auto before = value (p, knobId);
     juce::AudioBuffer<float> audio (2, 64);
     audio.clear();
     juce::MidiBuffer midi;
-    midi.addEvent (juce::MidiMessage::noteOn (1, ccOf (gainId), static_cast<juce::uint8> (127)), 0);
+    midi.addEvent (juce::MidiMessage::noteOn (1, test::knobCc(), static_cast<juce::uint8> (127)), 0);
     p.processBlock (audio, midi);
     p.applyMidi();
-    CHECK (value (p, gainId) == Catch::Approx (before));
+    CHECK (value (p, knobId) == Catch::Approx (before));
 }

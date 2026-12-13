@@ -379,7 +379,7 @@ void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, ju
 {
     // Learning and mapped controls still work while bypassed.
     receiveMidi (midi);
-    // Keep the last rendered gain. On re-enable, ramp from it towards the latest parameter value.
+    // The capsule's DSP is not called: the input passes dry.
     if (getTotalNumInputChannels() == 1)
         buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
 }

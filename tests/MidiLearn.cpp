@@ -3,10 +3,11 @@
 // all, saved with the project, controls jump to the hardware after a load (no pickup), and
 // safe under a CC flood and while mappings change.
 //
-// The plugin has one parameter, so the control kinds it does not use yet (toggle, momentary,
-// 3-way switch, choice, trigger, one CC on several controls) are tested on the engine
-// (engine/MidiLearn.h) with a stand-in control table.
+// Run on the capsule's first knob, learning CCs its default map leaves free. The control kinds
+// a capsule may not have (toggle, momentary, 3-way switch, choice, trigger, one CC on several
+// controls) are tested on the engine (engine/MidiLearn.h) with a stand-in control table.
 
+#include "helpers/test_helpers.h"
 #include <PluginProcessor.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -18,7 +19,7 @@
 
 namespace
 {
-constexpr auto gainId = "output_gain";
+using test::knobId;
 
 struct Cc
 {
@@ -66,8 +67,9 @@ juce::var mappingsOf (PluginProcessor& processor, const char* id)
 
 struct Fixture
 {
-    Fixture() { processor.prepareToPlay (48000.0, 64); }
+    Fixture() { test::knob(); processor.prepareToPlay (48000.0, 64); }
     PluginProcessor processor;
+    const std::array<int, 8> cc = test::freeCcs();   // CCs to learn
 };
 
 // The engine on its own, with one control of each kind and their values 0..1.
@@ -100,22 +102,23 @@ TEST_CASE ("MIDI learn: arm a control, move a hardware control, mapped", "[midi]
 {
     Fixture f;
     auto& p = f.processor;
-    p.midiLearn (gainId);
-    CHECK (p.midiState()["learning"].toString() == gainId);
-    const auto before = value (p, gainId);
-    send (p, { { 1, 21, 40 } });
+    const auto cc = f.cc[0];
+    p.midiLearn (knobId);
+    CHECK (p.midiState()["learning"].toString() == knobId);
+    const auto before = value (p, knobId);
+    send (p, { { 1, cc, 40 } });
     CHECK (p.midiState()["learning"].toString().isEmpty());
-    REQUIRE (mappingsOf (p, gainId).size() == 1);
-    CHECK (mappingsOf (p, gainId)[0].toString() == "CC 21");
-    CHECK (value (p, gainId) == Catch::Approx (before));   // the teaching move doesn't count
+    REQUIRE (mappingsOf (p, knobId).size() == 1);
+    CHECK (mappingsOf (p, knobId)[0].toString() == "CC " + juce::String (cc));
+    CHECK (value (p, knobId) == Catch::Approx (before));   // the teaching move doesn't count
 
-    send (p, { { 1, 21, 127 } });
-    CHECK (value (p, gainId) == Catch::Approx (1.0f));
-    send (p, { { 1, 21, 0 } });
-    CHECK (value (p, gainId) == Catch::Approx (0.0f));
+    send (p, { { 1, cc, 127 } });
+    CHECK (value (p, knobId) == Catch::Approx (1.0f));
+    send (p, { { 1, cc, 0 } });
+    CHECK (value (p, knobId) == Catch::Approx (0.0f));
     // Another channel is another control.
-    send (p, { { 2, 21, 127 } });
-    CHECK (value (p, gainId) == Catch::Approx (0.0f));
+    send (p, { { 2, cc, 127 } });
+    CHECK (value (p, knobId) == Catch::Approx (0.0f));
 }
 
 TEST_CASE ("MIDI learn: first CC wins, cancel, re-learn replaces, forget", "[midi]")
@@ -123,53 +126,53 @@ TEST_CASE ("MIDI learn: first CC wins, cancel, re-learn replaces, forget", "[mid
     Fixture f;
     auto& p = f.processor;
 
-    p.midiLearn (gainId);
-    send (p, { { 3, 5, 10 }, { 1, 6, 10 } });
-    REQUIRE (mappingsOf (p, gainId).size() == 1);
-    CHECK (mappingsOf (p, gainId)[0].toString() == "CC 5 ch 3");
+    p.midiLearn (knobId);
+    send (p, { { 3, f.cc[0], 10 }, { 1, f.cc[1], 10 } });
+    REQUIRE (mappingsOf (p, knobId).size() == 1);
+    CHECK (mappingsOf (p, knobId)[0].toString() == "CC " + juce::String (f.cc[0]) + " ch 3");
 
-    p.midiLearn (gainId);
-    send (p, { { 1, 7, 10 } });
-    REQUIRE (mappingsOf (p, gainId).size() == 1);
-    CHECK (mappingsOf (p, gainId)[0].toString() == "CC 7");
+    p.midiLearn (knobId);
+    send (p, { { 1, f.cc[2], 10 } });
+    REQUIRE (mappingsOf (p, knobId).size() == 1);
+    CHECK (mappingsOf (p, knobId)[0].toString() == "CC " + juce::String (f.cc[2]));
 
     // Cancel disarms: the next CC teaches nothing.
-    p.midiLearn (gainId);
+    p.midiLearn (knobId);
     p.midiCancelLearn();
-    send (p, { { 1, 8, 10 } });
-    CHECK (mappingsOf (p, gainId)[0].toString() == "CC 7");
+    send (p, { { 1, f.cc[3], 10 } });
+    CHECK (mappingsOf (p, knobId)[0].toString() == "CC " + juce::String (f.cc[2]));
 
-    p.midiForget (gainId);
-    CHECK (mappingsOf (p, gainId).isVoid());
-    p.midiLearn (gainId);
-    send (p, { { 1, 9, 10 } });
-    CHECK (mappingsOf (p, gainId).size() == 1);
+    p.midiForget (knobId);
+    CHECK (mappingsOf (p, knobId).isVoid());
+    p.midiLearn (knobId);
+    send (p, { { 1, f.cc[4], 10 } });
+    CHECK (mappingsOf (p, knobId).size() == 1);
     p.midiForgetAll();
-    CHECK (mappingsOf (p, gainId).isVoid());
+    CHECK (mappingsOf (p, knobId).isVoid());
 }
 
 TEST_CASE ("MIDI learn: works while the plugin is bypassed", "[midi]")
 {
     Fixture f;
     auto& p = f.processor;
-    p.midiLearn (gainId);
-    send (p, { { 1, 50, 3 } }, true);
-    send (p, { { 1, 50, 127 } }, true);
-    CHECK (value (p, gainId) == Catch::Approx (1.0f));
+    p.midiLearn (knobId);
+    send (p, { { 1, f.cc[0], 3 } }, true);
+    send (p, { { 1, f.cc[0], 127 } }, true);
+    CHECK (value (p, knobId) == Catch::Approx (1.0f));
 }
 
 TEST_CASE ("MIDI learn: a CC flood keeps the latest value and never blocks", "[midi]")
 {
     Fixture f;
     auto& p = f.processor;
-    p.midiLearn (gainId);
-    send (p, { { 1, 21, 1 } });
+    p.midiLearn (knobId);
+    send (p, { { 1, f.cc[0], 1 } });
     std::vector<Cc> flood;
     for (int i = 0; i < 20000; ++i)
         flood.push_back ({ 1 + i % 16, i % 128, i % 128 });
-    flood.push_back ({ 1, 21, 99 });
+    flood.push_back ({ 1, f.cc[0], 99 });
     send (p, flood);
-    CHECK (value (p, gainId) == Catch::Approx (99.0f / 127.0f));
+    CHECK (value (p, knobId) == Catch::Approx (99.0f / 127.0f));
 }
 
 TEST_CASE ("MIDI learn: changing mappings while CCs arrive is safe", "[midi]")
@@ -193,8 +196,8 @@ TEST_CASE ("MIDI learn: changing mappings while CCs arrive is safe", "[midi]")
     {
         switch (i % 5)
         {
-            case 0: p.midiLearn (gainId); break;
-            case 1: p.midiForget (gainId); break;
+            case 0: p.midiLearn (knobId); break;
+            case 1: p.midiForget (knobId); break;
             case 2: p.midiCancelLearn(); break;
             case 3: if (i % 50 == 3) p.midiForgetAll(); break;
             default: break;
@@ -218,23 +221,23 @@ TEST_CASE ("MIDI learn: mappings are saved with the project, and controls jump t
     {
         Fixture f;
         auto& p = f.processor;
-        p.midiLearn (gainId);
-        send (p, { { 4, 21, 1 } });
-        setValue (p, gainId, 0.5f);
+        p.midiLearn (knobId);
+        send (p, { { 4, f.cc[0], 1 } });
+        setValue (p, knobId, 0.5f);
         p.getStateInformation (state);
     }
 
     Fixture f;
     auto& p = f.processor;
     p.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
-    CHECK (mappingsOf (p, gainId)[0].toString() == "CC 21 ch 4");
-    REQUIRE (value (p, gainId) == Catch::Approx (0.5f));
+    CHECK (mappingsOf (p, knobId)[0].toString() == "CC " + juce::String (f.cc[0]) + " ch 4");
+    REQUIRE (value (p, knobId) == Catch::Approx (0.5f));
 
     // No pickup: the knob at 50% jumps to the hardware's 10% at once, and follows it.
-    send (p, { { 4, 21, 13 } });
-    CHECK (value (p, gainId) == Catch::Approx (13.0f / 127.0f));
-    send (p, { { 4, 21, 70 } });
-    CHECK (value (p, gainId) == Catch::Approx (70.0f / 127.0f));
+    send (p, { { 4, f.cc[0], 13 } });
+    CHECK (value (p, knobId) == Catch::Approx (13.0f / 127.0f));
+    send (p, { { 4, f.cc[0], 70 } });
+    CHECK (value (p, knobId) == Catch::Approx (70.0f / 127.0f));
 
     // A project saved with no mappings loads with none.
     juce::MemoryBlock empty;
@@ -243,7 +246,7 @@ TEST_CASE ("MIDI learn: mappings are saved with the project, and controls jump t
         clean.processor.getStateInformation (empty);
     }
     p.setStateInformation (empty.getData(), static_cast<int> (empty.getSize()));
-    CHECK (mappingsOf (p, gainId).isVoid());
+    CHECK (mappingsOf (p, knobId).isVoid());
 }
 
 TEST_CASE ("MIDI learn: bad mapping entries in a saved state are skipped", "[midi][state]")
@@ -263,15 +266,15 @@ TEST_CASE ("MIDI learn: bad mapping entries in a saved state are skipped", "[mid
         e->setAttribute ("cc", cc);
     };
     add ("no_such_param", 1, 10);
-    add (gainId, 0, 10);
-    add (gainId, 17, 10);
-    add (gainId, 1, 128);
-    add (gainId, 1, 11);
+    add (knobId, 0, 10);
+    add (knobId, 17, 10);
+    add (knobId, 1, 128);
+    add (knobId, 1, f.cc[0]);
     juce::MemoryBlock edited;
     juce::AudioProcessor::copyXmlToBinary (*xml, edited);
     p.setStateInformation (edited.getData(), static_cast<int> (edited.getSize()));
-    REQUIRE (mappingsOf (p, gainId).size() == 1);
-    CHECK (mappingsOf (p, gainId)[0].toString() == "CC 11");
+    REQUIRE (mappingsOf (p, knobId).size() == 1);
+    CHECK (mappingsOf (p, knobId)[0].toString() == "CC " + juce::String (f.cc[0]));
 }
 
 //==============================================================================

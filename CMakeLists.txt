@@ -197,6 +197,9 @@ include(PamplejuceIPP)
 
 # Everything related to the tests target
 pamplejuce_add_tests()
+# The capsule's own tests (CAPSULE_DIR/tests/*.cpp), in the same Tests executable.
+file(GLOB_RECURSE CapsuleTests CONFIGURE_DEPENDS "${CAPSULE_DIR}/tests/*.cpp")
+target_sources(Tests PRIVATE ${CapsuleTests})
 
 # On Linux, juce_add_plugin gives the plugin its WebKit/GTK headers and the embedded
 # subprocess helper (NEEDS_WEB_BROWSER); the test executable compiles the same
