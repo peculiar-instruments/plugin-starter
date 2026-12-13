@@ -58,7 +58,8 @@ each bool parameter gets a `WebToggleButtonRelay` (the page draws none yet). Par
 reach the page through `WebParameterSync`, at most once a frame per control, and the next
 frame waits for the page's `pluginFrameHandled`. MIDI learn is native functions (`midiLearn`,
 `midiCancelLearn`, `midiForget`, `midiForgetAll`, `midiState`) called from `midi.js`. The page
-is drawn at 360 x 280 and scaled to the window, which resizes at that aspect ratio.
+is drawn at the capsule's size (`capsule::editorWidth` and `editorHeight` in `Capsule.h`; 360 x 280
+for the example), the window opens at that size, and it scales and resizes at that aspect ratio.
 
 ## Typed values
 
@@ -66,8 +67,9 @@ Every knob (float or stepped parameter) has a readout, and a value can be typed 
 the readout's own terms. `params/TypedValue.h` gives each parameter a default readout from
 its table entry (`readout`: "340 ms", "1.20 s", "12.0 kHz", "+6.0 dB", a step's name;
 decimal places follow the range), and reads typed text back (`typed::positionFor`: sweeps
-the control end to end, describes each position, and picks the nearest match, so units
-convert and a step's name selects it). A capsule may describe controls itself with
+the control end to end, describes each position, narrows in round the nearest match and
+puts the control in the middle of that readout's span, so units convert, a step's name
+selects it, and every readout types back to itself). A capsule may describe controls itself with
 `static std::string describe (std::string_view id, const Settings&)` in its `Capsule`,
 returning "" for the default; the example doesn't. `PluginProcessor::describeParameter`
 and `positionForText` do this on the message thread, and the editor exposes them to the page
@@ -75,3 +77,9 @@ as native functions `describeParameters` and `positionForText`. On the page,
 `plugin-text.js` (`pluginText(id)`) wraps the two calls, and `value-entry.js`
 (`createValueEntry`) is the typing box for any readout: double-click, Enter, Escape, invalid
 text marked. `rotary.js` uses it, and the example capsule hands its knobs `pluginText`.
+
+JUCE's slider and toggle states call their listeners only for values the plugin sends, and
+`WebParameterSync` doesn't send back a change the page made. `rotary.js` redraws itself
+after its own changes; a capsule's own controls wrap their states with `announceLocal`
+(`local-state.js`) so they can redraw from listeners alone. `value-entry.js`'s default setter
+calls the listeners itself.

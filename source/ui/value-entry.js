@@ -10,7 +10,8 @@ const decimalNumber = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 // Without it, or when it passes, the text is a plain number on the parameter's own scale,
 // its unit allowed after it ("40 %").
 // `accepts` says whether the control takes typing now. `commit (position)` sets the
-// value; the default sets it as one gesture.
+// value; the default sets it as one gesture and calls the state's valueChangedEvent
+// listeners, so a control that redraws from them shows the new value.
 //
 // Returns { entry, open, close }: put `entry` beside the readout (it starts hidden, and is
 // shown in the readout's place while open). Call open() for keyboard activation. The
@@ -22,10 +23,13 @@ export function createValueEntry(state, { readout, parse = undefined, accepts = 
   entry.inputMode = parse ? "text" : "decimal";
   entry.hidden = true;
 
+  // The default sets the value as one gesture and tells the state's listeners, as a value
+  // from the plugin would (local-state.js), so the control redraws.
   const set = commit ?? (position => {
     state.sliderDragStarted();
     state.setNormalisedValue(clampUnit(position));
     state.sliderDragEnded();
+    if (!state.announcesLocal) state.valueChangedEvent?.callListeners?.();
   });
 
   let ticket = 0;   // which box (and which Enter in it) a reply from `parse` is for
