@@ -79,7 +79,7 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 - [ ] **Host checks before the AU identity freezes:** Logic: normal audio insert works; MIDI reaches the plugin by at least one documented route (instrument slot plus side chain, or the insert's MIDI source if offered); mappings persist after save and reopen. Live: MIDI routed to the VST3 reaches it; mapped controls automate. Working routing written up for users in [MIDI.md](MIDI.md).
 - [ ] **Tests:** a CC flood (queue full) drops or coalesces values without blocking or losing the latest one; changing a mapping while CCs arrive is safe.
 - [x] **Reset All** (the pedal's hidden "reset all", p. 14; v1, 2026-12-13): held for about a second, from the page's Reset All button (it fills while held) or a MIDI button on assigned CC118, every parameter goes back to its default, the tuning knobs included, except Output Gain and Input Trim. MIDI-learn mappings and the loop and wet audio are kept. Done on the audio thread with no gestures, like mapped CCs. A shorter hold or a tap does nothing. Release and listening builds.
-- [ ] **Open, decide before v1:** toggles (which flip on each press) versus CC automation from the Hapax. The pedal sets its on/off CCs directly (0 off, >= 1 on), for example CC33 Buffer Length (Half = 0-1, Full = > 1, so a high value means Half Loop off) and CC63 Ramp Clock; ours flip on a press of 64 or more.
+- [x] **Toggles flip on each press** (decided 2026-12-13, thegdyne): a value crossing from below 64 to 64 or above flips the control; the release is ignored. The pedal sets its on/off CCs directly (0 off, >= 1 on, for example CC33 Buffer Length and CC63 Ramp Clock), but direct values made the UC4's Toggle-mode buttons drift out of step with the plugin (after defaults, a mouse click, a project load, or the same control on two pages), so v1 keeps the flip. Direct values for Hapax automation are post-v1.
 
 ## Hardware-only, replaced by host features
 
@@ -91,6 +91,7 @@ Footswitch hold and latch timing, 122 preset slots (host presets instead), true 
 - Classic mode (bendy delay, ringing reverb, aliased slip, degrading loops) (p. 42; CC71).
 - Ramping on Time, Modify and Length (dip switches CC61 Time, CC62 wet Modify, CC64 loop Modify, CC65 Length), and Bounce (CC66: off = a one-time ramp when the pedal turns on, p. 47).
 - MISO (CC72), Latch (CC76) and expression Polarity (CC68).
+- Direct pedal values for on/off CCs (0 off, >= 1 on) on channels other than the controller's, for Hapax automation; the UC4's channel (16) keeps flip-on-press.
 - **Host sync milestone** on the same central clock: Sync/Free switch, note-value delay times (DAW set, 1/64 to bars, straight, dotted, triplet), bar-locked looping, tempo-change behaviour, what Clock does while synced (#8).
 - Reverb A/B wash studies, musical-sophistication benchmarks, extra reverb controls (damping, modulation, degradation, placement) (#10, #13).
 - Surround, binaural and Ambisonics outputs (#10).
