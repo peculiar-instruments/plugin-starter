@@ -118,9 +118,10 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
         sync->addToggle (*toggles[i], *toggleRelays[i]);
     sync->start();
 
-    // The page is drawn at a fixed design size (style.css --design-w and --design-h) and
-    // scales to the window, so the window resizes at a fixed aspect ratio.
-    const auto width = 360, height = 280;
+    // The page is drawn at the capsule's design size (capsule::editorWidth and editorHeight,
+    // matching --design-w and --design-h on the page) and scales to the window, so the window
+    // opens at that size and resizes at its aspect ratio.
+    const auto width = capsule::editorWidth, height = capsule::editorHeight;
     setResizable (true, true);
     setResizeLimits (width * 3 / 4, height * 3 / 4, width * 2, height * 2);
     getConstrainer()->setFixedAspectRatio (static_cast<double> (width) / height);

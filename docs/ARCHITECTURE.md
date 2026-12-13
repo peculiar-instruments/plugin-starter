@@ -58,4 +58,5 @@ each bool parameter gets a `WebToggleButtonRelay` (the page draws none yet). Par
 reach the page through `WebParameterSync`, at most once a frame per control, and the next
 frame waits for the page's `pluginFrameHandled`. MIDI learn is native functions (`midiLearn`,
 `midiCancelLearn`, `midiForget`, `midiForgetAll`, `midiState`) called from `midi.js`. The page
-is drawn at 360 x 280 and scaled to the window, which resizes at that aspect ratio.
+is drawn at the capsule's size (`capsule::editorWidth` and `editorHeight` in `Capsule.h`; 360 x 280
+for the example), the window opens at that size, and it scales and resizes at that aspect ratio.

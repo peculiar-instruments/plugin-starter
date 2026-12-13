@@ -18,6 +18,10 @@
 //   5. -> Stereo Width (mid/side) -> Ducking -> Dry / Wet -> Output -> Bypass crossfade
 namespace capsule
 {
+// The editor's size: ui/capsule.js draws the page at this size.
+inline constexpr int editorWidth = 720;
+inline constexpr int editorHeight = 560;
+
 struct Settings
 {
     float delayMs = param::delayTime.defaultValue;
