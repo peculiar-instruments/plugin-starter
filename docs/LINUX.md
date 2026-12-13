@@ -34,5 +34,24 @@ The editor test opens the real window and WebView and floods it with MIDI CCs, s
 2. Settings > Plug-ins: hosting mode by Vendor (the default) is fine
 3. Browser: search Time Looper, drop it on an audio track or after an instrument
 
+## VST3 thread probe
+
+`tools/vst3-thread-probe` is a small VST3 host. It checks that the built plug-in reports MIDI-driven parameter changes to the host only from threads the host owns. It loads the VST3 with no editor open and sends a sweep of CC14 (Time) on channel 16 into `process()` from an audio thread. Then it counts which thread each change reached the host on. A VST3 plug-in may call the host's edit methods only from the host's UI thread; changes made while processing go back through `process()`. A call from any other thread is what hung Bitwig on 2026-12-12. The `[midi][thread]` tests check the same rule inside the test binary; the probe checks the real VST3 wrapper.
+
+Build it (off by default; the option stays set in `build-linux` once on):
+
+```bash
+scripts/run-in-container.sh cmake -B build-linux -DTIMELOOPER_VST3_PROBE=ON .
+scripts/run-in-container.sh scripts/container/cmake-build.sh build-linux Release ON Vst3ThreadProbe
+```
+
+Run it on the built VST3 (optional second argument: seconds, default 4). It needs no display:
+
+```bash
+scripts/run-in-container.sh ./build-linux/Vst3ThreadProbe_artefacts/Release/Vst3ThreadProbe "build-linux/Pamplejuce_artefacts/Release/VST3/Time Looper.vst3"
+```
+
+Exit codes: 0, every change reached the host on the audio thread (through `process()`) or the host's UI thread; 1, some arrived on another thread; 2, it could not load the plug-in or find its Time parameter.
+
 ## Why the build script edits JUCE
 JUCE opens WebKit and GTK by their development file names (`libwebkit2gtk-4.1.so`), which only exist when the `-dev` packages are installed. `scripts/container/cmake-build.sh` switches those to the runtime names (`.so.0`) for the build and puts the JUCE file back afterwards, so the submodule stays clean.

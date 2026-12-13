@@ -212,6 +212,16 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     juce_link_with_embedded_linux_subprocess(Tests)
 endif ()
 
+# A small VST3 host that checks which threads the built plug-in uses to tell the host about
+# parameter changes (tools/vst3-thread-probe). Off by default; see docs/LINUX.md.
+option(TIMELOOPER_VST3_PROBE "Build the VST3 thread probe" OFF)
+if (TIMELOOPER_VST3_PROBE)
+    juce_add_console_app(Vst3ThreadProbe PRODUCT_NAME "Vst3ThreadProbe")
+    target_sources(Vst3ThreadProbe PRIVATE tools/vst3-thread-probe/Main.cpp)
+    target_compile_definitions(Vst3ThreadProbe PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(Vst3ThreadProbe PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+endif ()
+
 # The WebView knob's JavaScript test runs under ctest when Node is available (it is on CI).
 find_program(NODE_EXECUTABLE node)
 if (NODE_EXECUTABLE)
