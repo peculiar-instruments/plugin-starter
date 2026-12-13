@@ -46,6 +46,13 @@ public:
     // { learning: id or "", mappings: { id: [ "CC 21", "CC 7 ch 2" ] }, defaults: { id: "CC 14" } } for
     // the UI; defaults lists the default map's CC for controls with nothing learned.
     juce::var midiState() const;
+    // Typed values (params/TypedValue.h). Message thread. The readout a control shows now
+    // ("340 ms", "+6.0 dB", a step's name; the capsule's own text where it describes the
+    // control), empty for an on/off control...
+    juce::String describeParameter (const juce::String& id) const;
+    // ...and the position (0..1) for a value typed in those terms: -1 if the text matches
+    // nothing, void if the control has no readout.
+    juce::var positionForText (const juce::String& id, const juce::String& text) const;
     // Installs a mapping MIDI learn has caught. Message thread, on a 10 ms timer; public so
     // tests can call it without a message loop. (CCs themselves move controls on the audio
     // thread, in processBlock.)
@@ -58,6 +65,10 @@ private:
     }
     void receiveMidi (const juce::MidiBuffer& midi) noexcept;
     int parameterIndex (const juce::String& id) const;
+
+    // The readout of control `id` with values from `get` (as getter()).
+    template <typename Get>
+    std::string describe (std::string_view id, Get&& get) const;
 
     // Current value of a capsule parameter, read lock-free on any thread.
     float value (const void* parameter) const noexcept;

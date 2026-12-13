@@ -133,6 +133,12 @@ h1 { margin: 0; font: 600 16px/1 var(--sans); letter-spacing: .2em; text-transfo
 .rotary-entry:not([hidden]) { opacity: 1; pointer-events: auto; outline: none; }
 .rotary-entry[aria-invalid="true"] { box-shadow: 0 0 0 1px var(--record); }
 
+/* The typing box any control can use (value-entry.js); capsules restyle it per control. */
+.value-entry { box-sizing: border-box; width: 100%; min-width: 40px; font: inherit; color: inherit; background: var(--glass);
+  border: 0; border-radius: 3px; padding: 0 4px; text-align: center; outline: none; user-select: text; -webkit-user-select: text; }
+.value-entry[hidden] { display: none; }
+.value-entry[aria-invalid="true"] { box-shadow: 0 0 0 1px var(--record); }
+
 /* MIDI learn (midi.js): the armed control pulses; mapped ones wear their CC. */
 [data-midi-learning="true"] { outline: 2px solid #9fd8ff; outline-offset: 4px; border-radius: 10px; animation: midi-learn 1s ease-in-out infinite; }
 @keyframes midi-learn { 50% { outline-color: rgba(159, 216, 255, .15); } }
