@@ -74,6 +74,12 @@ inline constexpr BoolParameter rampSweepTop { "proto_ramp_sweep_top", "Sweep Top
 inline constexpr BoolParameter spread { "proto_spread", "Spread", false, 1 };
 // Smooth (p. 21, dip switch CC78): Clock sweeps continuously instead of in its 11 steps.
 inline constexpr BoolParameter smooth { "proto_smooth", "Smooth", false, 1 };
+// Reset All (the pedal's hidden "reset all", p. 14): on = held. Held for a second (the page
+// button, an assigned MIDI button, automation), every parameter goes back to its default,
+// except Output Gain and Input Trim; MIDI mappings and loop and wet audio are kept. The
+// plugin does it on the audio thread and turns this straight off again
+// (PluginProcessor::applyResetAll). A shorter hold does nothing.
+inline constexpr BoolParameter resetAll { "proto_reset_all", "Reset All", false, 1 };
 
 #if TIMELOOPER_TUNING
 // PROTOTYPE-ONLY tuning knob (Tuning panel): how much the loop loses per overdubbed pass at
@@ -111,8 +117,9 @@ inline constexpr std::array stepped { &clock, &wetMode, &routing, &loopMode, &sp
 // straight off again (PluginProcessor::applyReverbReset), so it works with the window closed.
 inline constexpr BoolParameter tuneReverbReset { "proto_tune_rv_reset", "Reset Knobs", false, 1 };
 inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf, &spread, &smooth, &rampClock, &rampMix, &rampSweepTop,
-    &tuneReverbReset };
+    &resetAll, &tuneReverbReset };
 #else
-inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf, &spread, &smooth, &rampClock, &rampMix, &rampSweepTop };
+inline constexpr std::array bools { &wetOn, &wetFreeze, &loopOn, &loopOverdub, &loopNoDub, &trails, &dryKill, &loopHalf, &spread, &smooth, &rampClock, &rampMix, &rampSweepTop,
+    &resetAll };
 #endif
 }

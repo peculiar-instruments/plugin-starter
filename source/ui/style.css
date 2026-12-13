@@ -525,6 +525,14 @@ body.tuning-build { --design-h: 900px; }
 .panel.options .buttons { grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 6px 12px; margin-left: auto; }
 .panel.options .toggle { width: 124px; height: 24px; font-size: 11px; line-height: 24px; letter-spacing: .1em; padding-left: 24px; white-space: nowrap; }
 .panel.options .toggle::before { top: 7px; left: 8px; }
+.panel.options .reset-all {
+  width: 124px; height: 24px; font: 600 11px var(--sans); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap;
+  border-radius: 4px; cursor: pointer; color: var(--cream-dim); border: 1px solid rgba(255,181,58,.25);
+  /* Hold progress: fills left to right over the second (--hold 0..1, set by app.js). */
+  background: linear-gradient(90deg, rgba(255,181,58,.35) calc(var(--hold, 0) * 100%), rgba(0,0,0,.25) 0);
+}
+.panel.options .reset-all[data-holding="true"] { color: var(--brass-hi); border-color: var(--brass-hi); }
+.panel.options .reset-all[data-done="true"] { color: #141008; background: var(--brass-hi); }
 
 /* Input meter, beside the Input Trim knob: -48 dB at the bottom, 0 dBFS at the top. */
 .panel.options [data-param="input_trim"] { padding-right: 16px; margin-right: 8px; border-right: 1px solid var(--rule); }

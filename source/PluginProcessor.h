@@ -72,6 +72,11 @@ public:
     // and turns it off. Audio thread, each block (so a VST3 host hears it from process());
     // public for tests.
     void applyReverbReset() noexcept;
+    // Reset All: while it is on (held), counts host samples; after a second of holding, puts
+    // every parameter but Output Gain and Input Trim back to its default and turns it off.
+    // Released sooner, nothing happens. Audio thread, each block; public for tests.
+    void applyResetAll (int samples) noexcept;
+    static constexpr double resetAllHoldSeconds = 1.0;
 
     // Reverb presets (listening build, presets/ReverbPresets.h). Message thread. Each returns
     // { ok, message } for the panel, except the list: [{ name, reverb, type }].
@@ -116,6 +121,11 @@ private:
     juce::RangedAudioParameter* reverbReset = nullptr;
     std::array<juce::RangedAudioParameter*, 5> reverbKnobs {};
 #endif
+    // Reset All, and the parameters it resets, found once for the audio thread.
+    juce::RangedAudioParameter* resetAll = nullptr;
+    std::vector<juce::RangedAudioParameter*> resettable;
+    double resetHoldSamples = 48000.0 * resetAllHoldSeconds;
+    double resetHeld = 0.0;
     ReverbPresets reverbPresets;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)

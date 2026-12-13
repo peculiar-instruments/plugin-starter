@@ -54,6 +54,7 @@ Readouts are what the plugin shows under the knob, at the default settings (Cloc
 | Ramp Clock | `proto_ramp_clock` | Switch | Off, On | Off | All |
 | Ramp Mix | `proto_ramp_mix` | Switch | Off, On | Off | All |
 | Sweep Top | `proto_ramp_sweep_top` | Switch | Off, On | Off | All |
+| Reset All | `proto_reset_all` | Switch | Off, On | Off | All |
 | Reset Knobs | `proto_tune_rv_reset` | Switch | Off, On | Off | Listening build |
 
 ## Readouts across each knob

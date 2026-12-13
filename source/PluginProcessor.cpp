@@ -215,6 +215,11 @@ PluginProcessor::PluginProcessor()
     for (std::size_t i = 0; i < knobs.size(); ++i)
         reverbKnobs[i] = parameters.getParameter (knobs[i]->id);
 #endif
+    resetAll = parameters.getParameter (capsuleParams::resetAll.id);
+    for (auto* p : getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
+            ranged != nullptr && ranged != resetAll && ranged->getParameterID() != params::outputGain.id && ranged->getParameterID() != params::inputTrim.id)
+            resettable.push_back (ranged);
     startTimer (10);
 }
 
@@ -303,6 +308,22 @@ void PluginProcessor::applyReverbReset() noexcept
             setFromAudioThread (*knob, knob->getDefaultValue());
     setFromAudioThread (*reverbReset, 0.0f);
 #endif
+}
+
+void PluginProcessor::applyResetAll (int samples) noexcept
+{
+    if (resetAll == nullptr || resetAll->getValue() < 0.5f)
+    {
+        resetHeld = 0.0;
+        return;
+    }
+    resetHeld += samples;
+    if (resetHeld < resetHoldSamples)
+        return;
+    for (auto* p : resettable)
+        setFromAudioThread (*p, p->getDefaultValue());
+    setFromAudioThread (*resetAll, 0.0f);
+    resetHeld = 0.0;
 }
 
 void PluginProcessor::receiveMidi (const juce::MidiBuffer& midi) noexcept
@@ -438,6 +459,8 @@ void PluginProcessor::prepareToPlay (double sampleRate, int)
     // constructor, independent of the host rate.
     const auto get = getter();
     tickDomain.prepare (sampleRate, timelooper::Capsule::mix (get), timelooper::Capsule::dryLevel (get));
+    resetHoldSamples = (sampleRate > 0.0 ? sampleRate : 48000.0) * resetAllHoldSeconds;
+    resetHeld = 0.0;
     tickDomain.setTickRate (timelooper::Capsule::tickRate (get));
     capsule.set (timelooper::Capsule::read (get));
     capsule.reset();
@@ -466,6 +489,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 {
     juce::ScopedNoDenormals noDenormals;
     receiveMidi (midi);
+    applyResetAll (buffer.getNumSamples());
     const auto get = getter();
     capsule.set (timelooper::Capsule::read (get));
     tickDomain.setTickRate (timelooper::Capsule::tickRate (get));
@@ -535,6 +559,7 @@ void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, ju
 {
     // Learning and mapped controls still work while bypassed.
     receiveMidi (midi);
+    applyResetAll (buffer.getNumSamples());
     // Keep the last rendered gain. On re-enable, ramp from it towards the latest parameter value.
     if (getTotalNumInputChannels() == 1)
         buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());

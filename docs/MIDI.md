@@ -14,8 +14,10 @@ How a CC moves each kind of control:
 | toggle (on/off) | Flips on each press: a value crossing from below 64 to 64 or above. The release is ignored. Use momentary buttons (127 on press, 0 on release); a toggle-mode button flips it only every second press |
 | Overdub (CC106) | On while held: 64 or more is on, below 64 is off. Use a momentary button: hold to overdub |
 | trigger (Reset Knobs) | Fires on 64 or more; the release is ignored |
+| Reset All (CC118, assigned) | Hold for about a second (64 or more, held): every control goes back to its default, except Output Gain and Input Trim; MIDI mappings and the loop and wet audio stay. Let go sooner and nothing happens, so a tap never resets. Use a momentary button |
 | choice, pedal 3-way switches (Wet Mode CC21, Routing CC22, Loop Mode CC23, Spread On CC32) | The pedal's values: 0-1 first position, 2 middle, 3 and up last. A button press (127 after 0) steps to the next position and wraps. Put these on buttons, not encoders |
-| Clock (CC18) | 0-127 across the full range: the 11 steps with Smooth off, a continuous sweep with Smooth on |
+| Clock (CC18) | The MIDI manual's ranges (p. 8): 2k 0-4, 3k 5-15, 4k 16-28, 6k 29-40, 8k 41-53, 12k 54-69, 16k 70-83, 24k 84-95, 32k 96-109, 48k 110-121, 64k 122-127; the 11 steps with Smooth off, a continuous sweep with Smooth on |
+| Ramp Shape (CC25) | The MIDI manual's ranges: Triangle 0-14, Square 15-54, Sine 55-80, Random 81-126, Smooth Random 127, morphing between them |
 | choice, others (the tuning build's Rev Algo and Type) | 0-127 split evenly between the positions |
 
 Only CC messages are used; notes do nothing.

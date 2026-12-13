@@ -29,7 +29,7 @@ enum class MapReaction
 {
     kind,         // as the kind says
     continuous,   // 0-127 across the full range; the capsule rounds (Clock, so Smooth sweeps)
-    momentary     // a toggle that is on only while held: 64 and up on, below 64 off (Overdub)
+    momentary     // on only while held: 64 and up on, below 64 off (Overdub; Reset All, which acts after a 1 s hold)
 };
 
 struct Entry

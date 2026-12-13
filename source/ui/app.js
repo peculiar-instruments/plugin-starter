@@ -24,7 +24,7 @@ const panels = {
   input_trim: "options", proto_tone: "options", proto_level_balance: "options", proto_direct_loop: "options",
   proto_spread: "options", proto_stereo_width: "options", proto_spread_solo: "options",
   proto_ramp_speed: "ramping", proto_ramp_shape: "ramping", proto_ramp_clock: "ramping", proto_ramp_mix: "ramping", proto_ramp_sweep_top: "ramping",
-  proto_trails: "options", proto_dry_kill: "options", proto_loop_half: "options", proto_smooth: "options",
+  proto_trails: "options", proto_dry_kill: "options", proto_loop_half: "options", proto_smooth: "options", proto_reset_all: "options",
   proto_tune_fade_floor: "tuning",
   // Listening build (issue #34): the reverb slot's picker, type and voicing, under Wet.
   proto_tune_reverb: "reverb-lab", proto_tune_rv_type: "reverb-lab", proto_tune_rv_size: "reverb-lab", proto_tune_rv_decay: "reverb-lab",
@@ -112,8 +112,9 @@ for (const id of dependsOn) {
   };
 }
 const momentary = ["proto_loop_overdub"];
-// Reset Knobs is drawn as the Reverb panel's Reset button (below), not as a footswitch.
-for (const id of (data.toggleParameters ?? []).filter(id => id !== "proto_tune_rv_reset"))
+// Reset Knobs is drawn as the Reverb panel's Reset button and Reset All as a hold button in
+// Options (both below), not as footswitches.
+for (const id of (data.toggleParameters ?? []).filter(id => id !== "proto_tune_rv_reset" && id !== "proto_reset_all"))
   placeButton(id, createToggleControl(id, getToggleState(id), { momentary: momentary.includes(id) }));
 
 // Half Loop halves the Length readout; Smooth changes how Clock reads and moves.
@@ -234,6 +235,66 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
     // Keyboard: Space or Enter.
     reset.addEventListener("click", event => { if (event.detail === 0) press(); });
     panel.append(reset);
+  }
+}
+
+// Reset All: hold for a second. Holding turns the Reset All parameter on; the plugin counts
+// the second itself and does the reset (and turns it off), so a held MIDI button does exactly
+// the same with the window closed. The button fills while held; let go early and nothing
+// happens. Right-click it for MIDI Learn, like any control.
+{
+  if (document.querySelector("#options .controls") && toggleIds.includes("proto_reset_all")) {
+    const state = getToggleState("proto_reset_all");
+    const holdMs = 1000;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "reset-all";
+    button.dataset.param = "proto_reset_all";
+    button.textContent = "Reset All";
+    button.title = "Hold for a second: every control back to its default (not Output Gain or Input Trim; MIDI mappings and the loop stay). Right-click for MIDI Learn.";
+    let started = 0, frame = 0;
+    const show = progress => button.style.setProperty("--hold", String(progress));
+    const tick = () => {
+      if (!started) return;
+      show(Math.min(1, (performance.now() - started) / holdMs));
+      frame = requestAnimationFrame(tick);
+    };
+    const press = () => {
+      if (started) return;
+      started = performance.now();
+      button.dataset.holding = "true";
+      state.setValue(true);
+      tick();
+    };
+    const release = () => {
+      if (!started) return;
+      started = 0;
+      cancelAnimationFrame(frame);
+      button.dataset.holding = "false";
+      show(0);
+      if (state.getValue()) state.setValue(false);   // let go before the plugin reset: nothing happens
+    };
+    // The plugin turns the parameter off when it has reset: flash, then refresh the readouts.
+    state.valueChangedEvent.addListener(() => {
+      if (state.getValue() || !started) return;
+      button.dataset.done = "true";
+      setTimeout(() => { button.dataset.done = "false"; }, 400);
+      release();
+      refreshDescribed();
+    });
+    button.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || event.ctrlKey) return;
+      button.setPointerCapture?.(event.pointerId);
+      press();
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+      button.addEventListener(type, release);
+    button.addEventListener("keydown", event => {
+      if ((event.key === " " || event.key === "Enter") && !event.repeat) { event.preventDefault(); press(); }
+    });
+    button.addEventListener("keyup", event => { if (event.key === " " || event.key === "Enter") release(); });
+    button.addEventListener("blur", release);
+    placeButton("proto_reset_all", button);   // the last footswitch slot in Options
   }
 }
 
