@@ -138,6 +138,7 @@ juce_add_binary_data(PluginUI
         source/ui/rotary.js
         source/ui/value-entry.js
         source/ui/plugin-text.js
+        source/ui/local-state.js
         source/ui/midi.js
         source/ui/knob.png
         # The capsule's controls

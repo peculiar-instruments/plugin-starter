@@ -482,3 +482,53 @@ test("pluginText asks the plugin for readouts and positions, and loading it call
     delete globalThis.window;
   }
 });
+
+test("announceLocal tells a state's listeners about changes made on the page, once", async () => {
+  const { announceLocal } = await importSource("../source/ui/local-state.js");
+  const heard = [];
+  const sent = [];
+  const listeners = () => { const list = []; return { addListener: f => list.push(f), callListeners: () => list.forEach(f => f()) }; };
+  const slider = { valueChangedEvent: listeners(), setNormalisedValue(v) { sent.push(v); } };
+  const toggle = { valueChangedEvent: listeners(), setValue(v) { sent.push(v); } };
+  assert.equal(announceLocal(slider), slider);
+  assert.equal(announceLocal(announceLocal(toggle)), toggle);
+  slider.valueChangedEvent.addListener(() => heard.push("slider"));
+  toggle.valueChangedEvent.addListener(() => heard.push("toggle"));
+  slider.setNormalisedValue(0.25);
+  toggle.setValue(true);
+  assert.deepEqual(sent, [0.25, true]);
+  assert.deepEqual(heard, ["slider", "toggle"]);
+  assert.equal(announceLocal(null), null);
+});
+
+test("value entry's default setter tells the listeners, unless announceLocal already does", async () => {
+  globalThis.document = { createElement: element };
+  try {
+    const { createValueEntry } = await importSource("../source/ui/value-entry.js");
+    const { announceLocal } = await importSource("../source/ui/local-state.js");
+    const make = () => {
+      const list = [];
+      return {
+        heard: 0,
+        properties: { start: 0, end: 100, skew: 1, label: "" },
+        getScaledValue() { return 0; },
+        sliderDragStarted() {}, sliderDragEnded() {},
+        setNormalisedValue() {},
+        valueChangedEvent: { addListener: f => list.push(f), callListeners: () => list.forEach(f => f()) },
+      };
+    };
+    for (const wrapped of [false, true]) {
+      const state = make();
+      if (wrapped) announceLocal(state);
+      state.valueChangedEvent.addListener(() => ++state.heard);
+      const readout = element("span");
+      const { entry } = createValueEntry(state, { readout });
+      readout.trigger("dblclick");
+      entry.value = "40";
+      await entry.events.get("keydown")({ key: "Enter", preventDefault() {} });
+      assert.equal(state.heard, 1, wrapped ? "wrapped" : "plain");
+    }
+  } finally {
+    delete globalThis.document;
+  }
+});
