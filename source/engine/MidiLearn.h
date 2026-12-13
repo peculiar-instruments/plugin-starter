@@ -13,8 +13,7 @@
 
 namespace engine
 {
-// MIDI learn and the default CC map (BEHAVIOUR.md "MIDI control", DIRECTION.md): an engine
-// feature, so every capsule gets it.
+// MIDI learn and the default CC map (docs/SPEC.md "MIDI control").
 //
 // CCs move controls on the audio thread, inside processBlock, as they arrive: the plugin
 // calls handle() for each CC and sets the parameter there, so a VST3 host hears about it
@@ -22,7 +21,7 @@ namespace engine
 // plug-in's own changes made while processing. Changing parameters from the message thread
 // instead made JUCE call the host's IComponentHandler from a thread the host does not own
 // (on Linux with no editor open, JUCE runs its own message thread), and Bitwig's audio
-// thread hung (2026-12-12).
+// thread hung.
 //
 // The audio-thread side is lock-free and allocation-free: learned mappings are published as
 // one bit mask of controls per CC (channel and number), in atomics; the default map is a
@@ -39,17 +38,16 @@ constexpr int midiSlot (int channel, int controller) noexcept { return channel *
 constexpr int midiChannelOf (int slot) noexcept { return slot / midiControllers; }
 constexpr int midiControllerOf (int slot) noexcept { return slot % midiControllers; }
 
-// How a CC moves each kind of control. Set by the kind in midi/midi-map.json (decided with
-// thegdyne 2026-12-09/10). Toggles flip on each press again since 2026-12-12: following the
-// value drifted out of step with the controller (defaults that start on, mouse changes,
-// project loads, the same control on several controller pages).
+// How a CC moves each kind of control. Set by the kind in midi/midi-map.json. Toggles flip on
+// each press rather than following the value, which drifts out of step with the controller
+// (defaults that start on, mouse changes, project loads, one control on several pages).
 enum class MidiTarget
 {
     continuous,   // knobs: 0..127 across the range; jumps to the incoming value
     switch3,      // the pedal's 3-way switches: its values 0-1 / 2 / >2, or a button press steps and wraps
     choice,       // other named positions: 0..127 split evenly
     toggle,       // flips on each press (the value crossing from below 64 to 64 or above); the release is ignored
-    momentary,    // on while held: >= 64 on, < 64 off (Overdub)
+    momentary,    // on while held: >= 64 on, < 64 off
     trigger       // fires on a value >= 64; the release is ignored
 };
 
@@ -58,7 +56,7 @@ struct MidiControl
     MidiTarget kind = MidiTarget::continuous;
     int steps = 0;        // positions, for a choice
     int defaultCc = -1;   // the default map's CC (any channel), or -1
-    // For a continuous control with named points (Clock's steps, Ramp Shape's shapes): the
+    // For a continuous control with named points (a stepped knob swept by a CC): the
     // highest CC value of each point's range, left to right. Each range lands on its point,
     // and values move linearly between the range edges, so a step rounds to the published
     // range and a morph or Smooth still glides. Empty = 0..127 evenly across the range.
@@ -68,8 +66,8 @@ struct MidiControl
 class MidiLearn
 {
 public:
-    // Controls are bits in a 64-bit mask. A capsule checks its count at compile time against
-    // this (static_assert next to its midiTargets).
+    // Controls are bits in a 64-bit mask. The plugin checks its count at compile time against
+    // this (static_assert next to midiTargets in PluginProcessor.cpp).
     static constexpr std::size_t maxControls = 64;
 
     struct Mapping

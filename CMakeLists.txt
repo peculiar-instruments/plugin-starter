@@ -79,8 +79,8 @@ juce_add_plugin("${PROJECT_NAME}"
 
     PLUGIN_MANUFACTURER_CODE Pcul
     PLUGIN_CODE TmLp
-    # MIDI in for MIDI learn: an AU "MIDI-controlled effect" (aumf), decided 2026-12-08
-    # (docs/BEHAVIOUR.md, MIDI control). Still an audio effect slot in Logic.
+    # MIDI in for MIDI learn: an AU "MIDI-controlled effect" (aumf); an aufx effect gets no
+    # MIDI (docs/SPEC.md, MIDI control). Still an audio effect slot in Logic.
     NEEDS_MIDI_INPUT TRUE
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
     FORMATS "${FORMATS}"
