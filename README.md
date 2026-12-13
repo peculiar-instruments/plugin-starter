@@ -16,13 +16,13 @@ The plugin-specific code (parameters, DSP, controls, default MIDI map) lives in 
 1. Make the new repo from the latest `starter-*` tag. To list the tags:
 
    ```bash
-   git ls-remote --tags https://github.com/peculiar-instruments/time-looper.git "starter-*"
+   git ls-remote --tags https://github.com/peculiar-instruments/plugin-starter.git "starter-*"
    ```
 
    Then clone that tag (here `starter-0.1.0`):
 
    ```bash
-   git clone --branch starter-0.1.0 --single-branch https://github.com/peculiar-instruments/time-looper.git my-plugin
+   git clone --branch starter-0.1.0 --single-branch https://github.com/peculiar-instruments/plugin-starter.git my-plugin
    cd my-plugin
    git checkout -b main
    git remote set-url origin git@github.com:peculiar-instruments/my-plugin.git
