@@ -46,7 +46,7 @@ v1 matches the reference pedal's behaviour, described from its public user manua
 - [ ] **Env** (pp. 32-33): Length = slice size; Modify = sensitivity; repeats the current slice while sound is detected.
 - [ ] **Tape** (pp. 32-33): Length shortens the loop; Modify = speed and direction, 0.5x / 1x / 2x / 4x forward or reverse (MIDI p. 8). Pitch follows speed.
 - [ ] **Stretch** (pp. 34-35): Length = slice size; Modify = stretch none / 1.5x / 2x / 4x / stalled, forward or reverse, without pitch change. Granular first is fine, with no added latency (rule 10).
-- [ ] **Open:** a possible click when the Looper resumes. thegdyne listens for it first; not being fixed yet.
+- [x] **Closed 2026-12-13:** a possible click when the Looper resumes. thegdyne listened and hears none; nothing to fix.
 
 ## Routing, mix, stereo
 
