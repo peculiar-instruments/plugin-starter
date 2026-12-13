@@ -1,9 +1,9 @@
 # Plugin Starter
 
-The starting point for a new Peculiar Instruments plugin: a JUCE plugin (AU, VST3, CLAP,
-Standalone) that passes audio through with one parameter, Output Gain. It has a WebView UI
-with one knob, MIDI learn, and a default MIDI CC map that is checked at build time. It was
-cut from Time Looper 1.0.0 and is built on the [Pamplejuce](https://github.com/sudara/pamplejuce)
+The starting point for a new Peculiar Instruments plugin: a JUCE plugin (AU, AUv3, VST3, CLAP
+and Standalone; AU and AUv3 on macOS only) that passes audio through with one parameter, Output
+Gain. It has a WebView UI with one knob, MIDI learn, and a default MIDI CC map that is checked
+at build time. It was cut from Time Looper 1.0.0 and is built on the [Pamplejuce](https://github.com/sudara/pamplejuce)
 template.
 
 The plugin-specific code (parameters, DSP, controls, default MIDI map) lives in one capsule,
@@ -11,12 +11,12 @@ The plugin-specific code (parameters, DSP, controls, default MIDI map) lives in 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). How we work:
 [CONTRIBUTING.md](CONTRIBUTING.md). Instructions for coding agents: [CLAUDE.md](CLAUDE.md).
 
-## Start a new plugin from this branch
+## Start a new plugin from a starter release
 
-1. Make the new repo from this branch:
+1. Make the new repo from a starter tag (here `starter-0.1.0-rc2`; use the latest):
 
    ```bash
-   git clone --branch starter/vanilla --single-branch https://github.com/peculiar-instruments/time-looper.git my-plugin
+   git clone --branch starter-0.1.0-rc2 --single-branch https://github.com/peculiar-instruments/time-looper.git my-plugin
    cd my-plugin
    git checkout -b main
    git remote set-url origin git@github.com:peculiar-instruments/my-plugin.git
@@ -27,11 +27,21 @@ The plugin-specific code (parameters, DSP, controls, default MIDI map) lives in 
    `CMakeLists.txt` through `scripts/identity.sh`, CI reads them from the CMake build, and
    auval reads the codes from the built AU.
 3. Set `VERSION`, start `CHANGELOG.md`, and write `docs/SPEC.md`.
-4. Make the plugin's capsule: copy `source/capsules/example/` to `source/capsules/<name>/`,
-   point the alias in `source/capsules/Capsule.h` and `CAPSULE_DIR` in `CMakeLists.txt` at it,
-   and replace `outputGain` with your own parameters in its `Parameters.h`. Give every
-   parameter an entry in the capsule's `midi-map.json`: the build stops if one is missing or extra.
-5. Build, test and validate (below).
+4. Make the plugin's capsule. Copy `source/capsules/example/` to `source/capsules/<name>/` and
+   set `CAPSULE_DIR` in `CMakeLists.txt` to it. Nothing in the copy is renamed: every capsule
+   uses the same file names and the namespace `capsule`, and only the capsule in
+   `CAPSULE_DIR` is built. Then change what is inside it:
+   - `Parameters.h`: your parameters, in the `floats`, `stepped` and `bools` lists.
+   - `Capsule.h`: `Settings`, `read` and your DSP in `prepare` and `process`.
+   - `midi-map.json`: one entry per parameter. The build stops if one is missing or extra.
+   - `ui/capsule.js`: the controls.
+   - `tests/`: your DSP's tests. The framework tests use your first knob and its CC, so they
+     need no changes.
+5. Build, test and validate (below), then regenerate `docs/CONTROLS.md`:
+
+   ```bash
+   scripts/run-in-container.sh ./build-linux/Tests "[.write-controls-doc]"
+   ```
 
 ### What to rename
 
@@ -42,9 +52,8 @@ The plugin-specific code (parameters, DSP, controls, default MIDI map) lives in 
 | Plugin code (4 characters, unique within Pcul) | `Pstr` | `CMakeLists.txt` | line 31, `set(PLUGIN_CODE ...)` |
 | Manufacturer code | `Pcul` (keep) | `CMakeLists.txt` | line 30, `set(PLUGIN_MANUFACTURER_CODE ...)` |
 | Company | `Peculiar Instruments` (keep) | `CMakeLists.txt` | line 25, `set(COMPANY_NAME ...)` |
-| AU type | `aumf` (keep while the plugin uses MIDI learn: an `aufx` effect gets no MIDI) | `CMakeLists.txt` | line 89, `AU_MAIN_TYPE` |
-| Capsule folder | `source/capsules/example` | `CMakeLists.txt` | line 35, `set(CAPSULE_DIR ...)` |
-| Capsule namespace (same capsule as `CAPSULE_DIR`) | `example` | `source/capsules/Capsule.h` | line 17, `namespace capsule = ...` |
+| AU type | `aumf` (keep while the plugin uses MIDI learn: an `aufx` effect gets no MIDI) | `CMakeLists.txt` | line 90, `AU_MAIN_TYPE` |
+| Capsule folder | `source/capsules/example` | `CMakeLists.txt` | line 36, `set(CAPSULE_DIR ...)` |
 | Release repo (for `install-mac.sh`) | `OWNER/REPO` placeholder | `scripts/install-mac.sh` | line 16, `RELEASE_REPO` |
 | CI repo (for `install-ci-build.sh`) | `OWNER/REPO` placeholder | `scripts/install-ci-build.sh` | line 22, `REPO` |
 | Agent App repo | `OWNER/REPO` placeholder | `scripts/agent-token.sh` | line 7, `REPO` |
@@ -85,5 +94,17 @@ scripts/run-in-container.sh ./build-linux/Tests
 scripts/release.sh
 ```
 
-CI (`.github/workflows/build_and_test.yml`) builds on macOS, runs the tests, pluginval and auval
-for pull requests and pushes to `main`, and attaches the zips to a GitHub release for a `v*` tag.
+CI (`.github/workflows/build_and_test.yml`) builds on macOS and runs the tests, pluginval and
+auval for pull requests and pushes to `main`. Each run keeps the macOS build as an artifact,
+`<PRODUCT_NAME>-<VERSION>-macOS.zip`.
+
+## Release
+
+Nothing releases automatically; a release is put together by hand:
+
+1. Set `VERSION` and `CHANGELOG.md`, merge to `main`, and wait for CI to pass.
+2. Linux: `scripts/release.sh` builds the `.deb` (Standalone and VST3) and the VST3 tarball.
+3. macOS: download the CI run's artifact for that commit and take the zip out of it.
+4. Tag the commit `v<VERSION>`, push the tag, and publish a GitHub Release for it with these
+   files attached. GitHub replaces the spaces in file names with dots
+   (`Plugin.Starter-0.1.0-macOS.zip`), which is the name `scripts/install-mac.sh` downloads.
