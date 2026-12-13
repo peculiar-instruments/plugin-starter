@@ -276,17 +276,22 @@ private:
                 return;
             case MidiTarget::switch3:
             {
-                const auto position = std::clamp (static_cast<int> (std::lround (now * 2.0f)), 0, 2);
+                // The pedal's values are for three positions; a button press steps through any
+                // number of them (control.steps, 3 when unset).
+                const auto positions = control.steps >= 2 ? control.steps : 3;
+                const auto top = static_cast<float> (positions - 1);
+                const auto position = std::clamp (static_cast<int> (std::lround (now * top)), 0, positions - 1);
                 if (before == 0 && value == 127)
                 {
                     // A button press steps to the next position and wraps.
-                    set (target, static_cast<float> ((position + 1) % 3) / 2.0f);
+                    set (target, static_cast<float> ((position + 1) % positions) / top);
                     return;
                 }
                 if (before == 127 && value == 0)
                     return;   // a button's release
-                const auto goal = value <= 1 ? 0 : value == 2 ? 1 : 2;
-                set (target, static_cast<float> (goal) / 2.0f);
+                const auto goal = positions == 3 ? (value <= 1 ? 0 : value == 2 ? 1 : 2)
+                                                 : std::min (value * positions / 128, positions - 1);
+                set (target, static_cast<float> (goal) / top);
                 return;
             }
             case MidiTarget::choice:
