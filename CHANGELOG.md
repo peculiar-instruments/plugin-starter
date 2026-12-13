@@ -1,5 +1,8 @@
 # Changelog
 
+The starter's releases: each heading is a tag, `starter-<version>`, on the merged `main`.
+`VERSION` is not the starter's version; it belongs to the plugin built from it.
+
 ## 0.2.0
 
 - Typed values: every knob shows its value in its unit ("340 ms", "1.20 s", "12.0 kHz",

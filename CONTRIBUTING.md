@@ -34,6 +34,13 @@ our approval.
 3. Say which issue it closes, what changed and how you tested it.
 4. `main` needs a green `macOS` check and an approval.
 
+## Starter releases
+
+A starter release is a tag on the merged `main`, `starter-<version>`, with a `CHANGELOG.md`
+heading of the same version. `VERSION` is the plugin's own version, for whatever plugin is built
+from the starter: starter PRs leave it alone, so taking a starter release never changes a
+plugin's version.
+
 ## Reviews
 
 Each finding is either blocking (a bug, a failing test, a broken constraint) or a suggestion.
