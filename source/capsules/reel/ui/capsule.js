@@ -554,6 +554,24 @@ function createMachine(pane, canvas, states, labels, toast) {
   requestAnimationFrame(draw);
 }
 
+// JUCE's slider and toggle states tell their listeners only about values the plugin sends,
+// and the plugin doesn't send back a change the page made (WebParameterSync: the page
+// already shows it). Every control here redraws from its listeners, so a change made on this
+// page (a drag, a click, a typed value, a canvas gesture) is announced to them here too.
+function announceLocal(state) {
+  if (!state || state.announcesLocal) return state;
+  state.announcesLocal = true;
+  for (const setter of ["setNormalisedValue", "setValue"]) {
+    if (typeof state[setter] !== "function") continue;
+    const set = state[setter].bind(state);
+    state[setter] = value => {
+      set(value);
+      state.valueChangedEvent.callListeners();
+    };
+  }
+  return state;
+}
+
 export function build(panel, data) {
   const style = document.createElement("style");
   style.textContent = STYLE;
@@ -570,8 +588,8 @@ export function build(panel, data) {
   const labels = Object.fromEntries(Object.entries(meta).map(([id, p]) => [id, p.valueLabels ?? []]));
   const defaultOf = id => meta[id]?.defaultNormalised ?? 0;
   const states = {};
-  for (const id of Object.keys(meta)) states[id] = getSliderState(id);
-  for (const [id] of BUTTONS) states[id] = getToggleState(id);
+  for (const id of Object.keys(meta)) states[id] = announceLocal(getSliderState(id));
+  for (const [id] of BUTTONS) states[id] = announceLocal(getToggleState(id));
 
   // Canvas pane.
   const pane = document.createElement("div");
