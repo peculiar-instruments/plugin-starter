@@ -1,0 +1,9 @@
+{
+  "plugin": "Plugin Starter",
+  "version": 1,
+  "channel": "all",
+  "message": "cc",
+  "parameters": [
+    { "id": "output_gain", "name": "Output Gain", "kind": "continuous", "cc": 85, "source": "assigned" }
+  ]
+}

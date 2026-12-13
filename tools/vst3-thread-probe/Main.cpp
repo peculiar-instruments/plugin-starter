@@ -1,12 +1,13 @@
-// Loads the built Time Looper VST3 as a host would, with no editor open, sends a sweep of
-// CC14 (Time) on channel 16 into process() from an audio thread, and reports which threads
+// Loads a built VST3 as a host would, with no editor open, sends a sweep of one CC (by default
+// the first default CC in the capsule's midi-map.json, set by CMake) on channel 16 into
+// process() from an audio thread, watches every parameter, and reports which threads
 // the plug-in used to tell the host about the changes. A VST3 plug-in may call the host's
 // IComponentHandler (beginEdit / performEdit / endEdit) only from the host's UI thread;
 // changes made while processing go back through process() instead. Anything else is a
 // call from a thread the host does not own, which a host may not survive (Bitwig hung its
-// audio thread, 2026-12-12).
+// audio thread on it).
 //
-// Usage: Vst3ThreadProbe <path to Time Looper.vst3> [seconds]
+// Usage: Vst3ThreadProbe <path to .vst3> [seconds] [cc]
 // Exit code 0: every change reached the host on the audio thread or the host's UI thread.
 // Exit code 1: some arrived on another thread. 2: could not load the plug-in.
 
@@ -39,10 +40,11 @@ int main (int argc, char* argv[])
 {
     if (argc < 2)
     {
-        std::fprintf (stderr, "usage: %s <path to .vst3> [seconds]\n", argv[0]);
+        std::fprintf (stderr, "usage: %s <path to .vst3> [seconds] [cc]\n", argv[0]);
         return 2;
     }
     const auto seconds = argc > 2 ? juce::String (argv[2]).getIntValue() : 4;
+    const auto cc = argc > 3 ? juce::String (argv[3]).getIntValue() : PROBE_DEFAULT_CC;
     juce::ScopedJuceInitialiser_GUI juce;
 
     juce::VST3PluginFormat format;
@@ -67,16 +69,13 @@ int main (int argc, char* argv[])
 
     Counter counter;
     counter.hostUiThread = std::this_thread::get_id();
-    juce::AudioProcessorParameter* time = nullptr;
-    for (auto* p : plugin->getParameters())
-        if (p->getName (32) == "Time")
-            time = p;
-    if (time == nullptr)
+    if (plugin->getParameters().isEmpty())
     {
-        std::fprintf (stderr, "no Time parameter\n");
+        std::fprintf (stderr, "no parameters\n");
         return 2;
     }
-    time->addListener (&counter);
+    for (auto* p : plugin->getParameters())
+        p->addListener (&counter);
 
     std::atomic<bool> started { false };
     std::thread audioThread ([&] {
@@ -88,7 +87,7 @@ int main (int argc, char* argv[])
         {
             juce::MidiBuffer midi;
             const auto phase = b % 128;
-            midi.addEvent (juce::MidiMessage::controllerEvent (16, 14, phase < 64 ? phase * 2 : 255 - phase * 2), 0);
+            midi.addEvent (juce::MidiMessage::controllerEvent (16, cc, phase < 64 ? phase * 2 : 255 - phase * 2), 0);
             buffer.clear();
             plugin->processBlock (buffer, midi);
             std::this_thread::sleep_for (std::chrono::microseconds (static_cast<int> (1.0e6 * block / rate)));
@@ -100,10 +99,11 @@ int main (int argc, char* argv[])
     // The host's UI thread: runs its own message loop, as a host does.
     juce::MessageManager::getInstance()->runDispatchLoopUntil (seconds * 1000 + 300);
     audioThread.join();
-    time->removeListener (&counter);
+    for (auto* p : plugin->getParameters())
+        p->removeListener (&counter);
     plugin->releaseResources();
 
-    std::printf ("Time changes the host heard, by the thread they arrived on:\n");
+    std::printf ("Parameter changes the host heard, by the thread they arrived on:\n");
     for (int w = 0; w < whereCount; ++w)
         std::printf ("  %-36s %6d value changes, %5d gesture begin/end\n", names[w], counter.values[w].load(), counter.gestures[w].load());
     const auto bad = counter.values[other] + counter.gestures[other];

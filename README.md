@@ -1,59 +1,116 @@
-![PAMPLEJUCE](assets/images/pamplejuce.png)
-[![](https://github.com/sudara/pamplejuce/actions/workflows/build_and_test.yml/badge.svg)](https://github.com/sudara/pamplejuce/actions)
+# Plugin Starter
 
-Pamplejuce is a ~~template~~ lifestyle for creating and building JUCE plugins in 2026.
+The starting point for a new Peculiar Instruments plugin: a JUCE plugin (AU, AUv3, VST3, CLAP
+and Standalone; AU and AUv3 on macOS only) that passes audio through with one parameter, Output
+Gain. It has a WebView UI with one knob, MIDI learn, and a default MIDI CC map that is checked
+at build time. It was cut from Time Looper 1.0.0 and is built on the [Pamplejuce](https://github.com/sudara/pamplejuce)
+template.
 
-Out-of-the-box, it:
+The plugin-specific code (parameters, DSP, controls, default MIDI map) lives in one capsule,
+`source/capsules/example/`; everything else is the framework. What the code does:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). How we work:
+[CONTRIBUTING.md](CONTRIBUTING.md). Instructions for coding agents: [CLAUDE.md](CLAUDE.md).
 
-1. Runs C++23
-2. Uses JUCE 9.x as a git submodule (tracking develop).
-3. Uses CPM for dependency management.
-3. Relies on CMake 3.25 and higher for cross-platform building.
-4. Has [Catch2](https://github.com/catchorg/Catch2) v3.8.1 for the test framework and runner.
-5. Includes a `Tests` target and a `Benchmarks` target with examples to get started quickly.
-6. Has [Melatonin Inspector](https://github.com/sudara/melatonin_inspector) installed as a JUCE module to help relieve headaches when building plugin UI.
+## Start a new plugin from a starter release
 
-It also has integration with GitHub Actions, specifically:
+1. Make the new repo from the latest `starter-*` tag. To list the tags:
 
-1. Building and testing cross-platform (linux, macOS, Windows) binaries
-2. Running tests and benchmarks in CI
-3. Running [pluginval](http://github.com/tracktion/pluginval) 1.x against the binaries for plugin validation
-4. Config for [installing Intel IPP](https://www.intel.com/content/www/us/en/developer/tools/oneapi/ipp.html)
-5. [Code signing and notarization on macOS](https://melatonin.dev/blog/how-to-code-sign-and-notarize-macos-audio-plugins-in-ci/)
-6. [Windows code signing via Azure Trusted Signing](https://melatonin.dev/blog/code-signing-on-windows-with-azure-trusted-signing/)
+   ```bash
+   git ls-remote --tags https://github.com/peculiar-instruments/plugin-starter.git "starter-*"
+   ```
 
-It also contains:
+   Then clone that tag (here `starter-0.1.0`):
 
-1. A `.gitignore` for all platforms.
-2. A `.clang-format` file for keeping code tidy.
-3. A `VERSION` file that will propagate through JUCE and your app.
-4. A ton of useful comments and options around the CMake config.
+   ```bash
+   git clone --branch starter-0.1.0 --single-branch https://github.com/peculiar-instruments/plugin-starter.git my-plugin
+   cd my-plugin
+   git checkout -b main
+   git remote set-url origin git@github.com:peculiar-instruments/my-plugin.git
+   git submodule update --init --recursive
+   ```
 
-## How does this all work at a high level?
+2. Rename it (the table below). Everything else reads these values: the scripts read
+   `CMakeLists.txt` through `scripts/identity.sh`, CI reads them from the CMake build, and
+   auval reads the codes from the built AU.
+3. Set `VERSION`, start `CHANGELOG.md`, and write `docs/SPEC.md`.
+4. Make the plugin's capsule. Copy `source/capsules/example/` to `source/capsules/<name>/` and
+   set `CAPSULE_DIR` in `CMakeLists.txt` to it. Nothing in the copy is renamed: every capsule
+   uses the same file names and the namespace `capsule`, and only the capsule in
+   `CAPSULE_DIR` is built. Then change what is inside it:
+   - `Parameters.h`: your parameters, in the `floats`, `stepped` and `bools` lists.
+   - `Capsule.h`: `Settings`, `read` and your DSP in `prepare` and `process`.
+   - `midi-map.json`: one entry per parameter. The build stops if one is missing or extra.
+   - `ui/capsule.js`: the controls.
+   - `tests/`: your DSP's tests. The framework tests use your first knob and its CC, so they
+     need no changes.
+5. Build, test and validate (below), then regenerate `docs/CONTROLS.md`:
 
-Check out the [official Pamplejuce documentation](https://melatonin.dev/manuals/pamplejuce/how-does-this-all-work/).
+   ```bash
+   scripts/run-in-container.sh ./build-linux/Tests "[.write-controls-doc]"
+   ```
 
-[![Arc - 2024-10-01 51@2x](https://github.com/user-attachments/assets/01d19d2d-fbac-481f-8cec-e9325b2abe57)](https://melatonin.dev/manuals/pamplejuce/how-does-this-all-work/)
+### What to rename
 
-## Setting up for YOUR project
+| Identifier | Starter value | File | Line or key |
+|---|---|---|---|
+| Product name (shown in DAWs, bundle and package names, UI heading) | `Plugin Starter` | `CMakeLists.txt` | line 24, `set(PRODUCT_NAME ...)` |
+| Bundle ID (also the CLAP id) | `com.peculiarinstruments.pluginstarter` | `CMakeLists.txt` | line 27, `set(BUNDLE_ID ...)` |
+| Plugin code (4 characters, unique within Pcul) | `Pstr` | `CMakeLists.txt` | line 31, `set(PLUGIN_CODE ...)` |
+| Manufacturer code | `Pcul` (keep) | `CMakeLists.txt` | line 30, `set(PLUGIN_MANUFACTURER_CODE ...)` |
+| Company | `Peculiar Instruments` (keep) | `CMakeLists.txt` | line 25, `set(COMPANY_NAME ...)` |
+| AU type | `aumf` (keep while the plugin uses MIDI learn: an `aufx` effect gets no MIDI) | `CMakeLists.txt` | line 90, `AU_MAIN_TYPE` |
+| Capsule folder | `source/capsules/example` | `CMakeLists.txt` | line 36, `set(CAPSULE_DIR ...)` |
+| Release repo (for `install-mac.sh`) | `OWNER/REPO` placeholder | `scripts/install-mac.sh` | line 16, `RELEASE_REPO` |
+| CI repo (for `install-ci-build.sh`) | `OWNER/REPO` placeholder | `scripts/install-ci-build.sh` | line 22, `REPO` |
+| Agent App repo | `OWNER/REPO` placeholder | `scripts/agent-token.sh` | line 7, `REPO` |
+| MIDI map's plugin name (a label; the build does not read it) | `Plugin Starter` | `<capsule>/midi-map.json` | key `plugin` |
 
-This is a template repo!
+Not renamed:
 
-That means you can click "[Use this template](https://github.com/sudara/pamplejuce/generate)" here or at the top of the page to get your own copy (not fork) of the repo. Then you can make it private or keep it public, up to you.
+- `PROJECT_NAME` stays `Pamplejuce` (`CMakeLists.txt` line 22). It is the internal CMake target
+  name, seen only in build output (`Builds/Pamplejuce_artefacts`, target `Pamplejuce_VST3`), never
+  in a host. The scripts and CI use those paths.
+- The state's root tag, `PluginState` (`source/PluginProcessor.cpp`). Each host keeps every
+  plugin's state apart, so it can stay as it is. Never change it once a plugin is released.
+- The Linux build container, `peculiar-juce-build`, and its compiler cache are shared by every
+  plugin.
 
-Then check out the [documentation](https://melatonin.dev/manuals/pamplejuce/setting-your-project-up/) so you know what to tweak.
+## Build, test, validate
 
-**Using an AI coding agent?** The included `CLAUDE.md` / `AGENTS.md` has a first-time setup wizard — just ask your agent to set up the project and it will walk you through naming, CI configuration, and code signing.
+macOS:
 
-> [!NOTE]
-> Tests will immediately run and fail (go red) until you [set up code signing](https://melatonin.dev/manuals/pamplejuce/getting-started/code-signing/).
+```bash
+cmake -B Builds -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build Builds --config Release
+ctest --test-dir Builds --output-on-failure
+pluginval --strictness-level 10 --validate "Builds/Pamplejuce_artefacts/Release/VST3/Plugin Starter.vst3"
+scripts/build-local.sh
+auval -strict -v aumf Pstr Pcul
+```
 
-## Having Issues?
+`scripts/build-local.sh` builds the AU and VST3, installs them in `~/Library/Audio/Plug-Ins` and
+runs `auval -strict` with the codes from the built AU. The last line runs auval by hand.
+pluginval comes from [Tracktion's releases](https://github.com/Tracktion/pluginval/releases).
 
-Thanks to everyone who has contributed to the repository. 
+Linux (the build container, [docs/LINUX.md](docs/LINUX.md)):
 
-This repository covers a _lot_ of ground. JUCE itself has a lot of surface area. It's a group effort to maintain the garden and keep things nice!
+```bash
+scripts/quick-vst3.sh "[midi]"
+scripts/run-in-container.sh ./build-linux/Tests
+scripts/release.sh
+```
 
-If something isn't just working out of the box — *it's probably not just you* — others are running into the problem, too, I promise. Check out [the official docs](https://melatonin.dev/manuals/pamplejuce), then please do [open an issue](https://github.com/sudara/pamplejuce/issues/new)!
+CI (`.github/workflows/build_and_test.yml`) builds on macOS and runs the tests, pluginval and
+auval for pull requests and pushes to `main`. Each run keeps the macOS build as an artifact,
+`<PRODUCT_NAME>-<VERSION>-macOS.zip`.
 
-Maintained by Peculiar Instruments.
+## Release
+
+Nothing releases automatically; a release is put together by hand:
+
+1. Set `VERSION` and `CHANGELOG.md`, merge to `main`, and wait for CI to pass.
+2. Linux: `scripts/release.sh` builds the `.deb` (Standalone and VST3) and the VST3 tarball.
+3. macOS: download the CI run's artifact for that commit and take the zip out of it.
+4. Tag the commit `v<VERSION>`, push the tag, and publish a GitHub Release for it with these
+   files attached. GitHub replaces the spaces in file names with dots
+   (`Plugin.Starter-0.1.0-macOS.zip`), which is the name `scripts/install-mac.sh` downloads.

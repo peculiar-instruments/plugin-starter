@@ -1,22 +1,20 @@
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
-#include "TimeLooperUI.h"
-#include "capsules/time-looper/Parameters.h"
-#include "capsules/time-looper/ReverbSlot.h"
+#include "PluginUI.h"
 
 namespace
 {
 std::optional<juce::WebBrowserComponent::Resource> loadResource (const juce::String& path)
 {
     const auto name = path == "/" ? juce::String ("index.html") : path.fromFirstOccurrenceOf ("/", false, false);
-    for (int i = 0; i < TimeLooperUI::namedResourceListSize; ++i)
+    for (int i = 0; i < PluginUI::namedResourceListSize; ++i)
     {
-        if (name != TimeLooperUI::originalFilenames[i])
+        if (name != PluginUI::originalFilenames[i])
             continue;
 
         int size = 0;
         const auto* data = reinterpret_cast<const std::byte*> (
-            TimeLooperUI::getNamedResource (TimeLooperUI::namedResourceList[i], size));
+            PluginUI::getNamedResource (PluginUI::namedResourceList[i], size));
         const auto* mime = name.endsWith (".html")  ? "text/html"
                         : name.endsWith (".css")   ? "text/css"
                         : name.endsWith (".png")   ? "image/png"
@@ -36,28 +34,8 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                        .withNativeIntegrationEnabled()
                        .withKeepPageLoadedWhenBrowserIsHidden()
                        .withResourceProvider (loadResource)
-                       // The input meter polls the loudest input sample since it last asked.
-                       .withNativeFunction ("inputLevel",
-                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
-                                                completion (static_cast<double> (owner.takeInputPeak()));
-                                            })
-                       .withInitialisationData ("inputMeter", true)
-                       // The loop window polls the loop's peaks, playhead and layers (display.js).
-                       .withNativeFunction ("loopSnapshot",
-                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
-                                                const auto& shown = owner.loopDisplay();
-                                                juce::Array<juce::var> peaks;
-                                                peaks.ensureStorageAllocated (static_cast<int> (shown.peaks.size()));
-                                                for (const auto& peak : shown.peaks)
-                                                    peaks.add (static_cast<double> (peak.load (std::memory_order_relaxed)));
-                                                auto* frame = new juce::DynamicObject();
-                                                frame->setProperty ("peaks", peaks);
-                                                frame->setProperty ("position", static_cast<double> (shown.position.load (std::memory_order_relaxed)));
-                                                frame->setProperty ("windowStart", static_cast<double> (shown.windowStart.load (std::memory_order_relaxed)));
-                                                frame->setProperty ("layers", shown.layers.load (std::memory_order_relaxed));
-                                                completion (juce::var (frame));
-                                            })
-                       .withInitialisationData ("loopDisplay", true)
+                       // The page's heading: PRODUCT_NAME from CMakeLists.txt.
+                       .withInitialisationData ("productName", juce::String (JucePlugin_Name))
                        // MIDI learn (midi.js): arm, cancel, forget, and what is mapped where.
                        .withNativeFunction ("midiLearn",
                                             [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
@@ -85,42 +63,8 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                                             [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
                                                 completion (owner.midiState());
                                             })
-                       // Reverb presets (listening build): list, save, load (whole or onto the
-                       // current reverb) and delete, as files on this computer.
-                       .withNativeFunction ("reverbPresetList",
-                                            [&owner] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
-                                                completion (owner.reverbPresetList());
-                                            })
-                       .withNativeFunction ("reverbPresetSave",
-                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
-                                                completion (owner.reverbPresetSave (args.isEmpty() ? juce::String() : args[0].toString()));
-                                            })
-                       .withNativeFunction ("reverbPresetLoad",
-                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
-                                                completion (owner.reverbPresetLoad (args.isEmpty() ? juce::String() : args[0].toString(),
-                                                                                    args.size() < 2 || static_cast<bool> (args[1])));
-                                            })
-                       .withNativeFunction ("reverbPresetDelete",
-                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
-                                                completion (owner.reverbPresetDelete (args.isEmpty() ? juce::String() : args[0].toString()));
-                                            })
-                       // The UI asks what knobs currently set, in real units, for their readouts:
-                       // { id: text } for a list of ids, in one round trip (ui/describe.js).
-                       .withNativeFunction ("describeParameters",
-                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
-                                                auto* texts = new juce::DynamicObject();
-                                                if (const auto* ids = args.isEmpty() ? nullptr : args[0].getArray())
-                                                    for (const auto& id : *ids)
-                                                        texts->setProperty (id.toString(), owner.describeParameter (id.toString()));
-                                                completion (juce::var (texts));
-                                            })
-                       // ...and where to put a knob for a value typed in those units.
-                       .withNativeFunction ("positionForText",
-                                            [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {
-                                                completion (args.size() < 2 ? juce::var() : owner.positionForText (args[0].toString(), args[1].toString()));
-                                            })
                        // The page has handled the last frame of parameter values (WebParameterSync).
-                       .withEventListener ("timeLooperFrameHandled",
+                       .withEventListener ("pluginFrameHandled",
                                            [this] (const juce::var&) {
                                                if (sync != nullptr)
                                                    sync->frameHandled();
@@ -138,11 +82,9 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
             metadata->setProperty ("id", sliderParameter->getParameterID());
             metadata->setProperty ("defaultNormalised", static_cast<double> (parameter->getDefaultValue()));
 
-            // Stepped knobs (e.g. Clock) show the name of each step. Clock also takes values
-            // between its steps, which the knob allows only while Smooth is on.
+            // Stepped knobs show the name of each step.
             const auto& range = sliderParameter->getNormalisableRange();
-            const auto smoothable = sliderParameter->getParameterID() == timelooper::param::clock.id;
-            const auto interval = smoothable ? 1.0f : range.interval;
+            const auto interval = range.interval;
             if (interval > 0.0f)
             {
                 juce::Array<juce::var> labels;
@@ -151,8 +93,6 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                     labels.add (static_cast<juce::AudioProcessorParameter*> (sliderParameter)->getText (range.convertTo0to1 (range.start + static_cast<float> (i) * interval), 32));
                 metadata->setProperty ("valueLabels", labels);
             }
-            if (smoothable)
-                metadata->setProperty ("smoothWith", timelooper::param::smooth.id);
 
             options = options.withOptionsFrom (*relay)
                           .withInitialisationData ("rotaryParameters", juce::var (metadata.release()));
@@ -170,7 +110,7 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
     addAndMakeVisible (*browser);
 
     sync = std::make_unique<WebParameterSync> ([this] {
-        browser->emitEventIfBrowserIsVisible ("timeLooperFrame", juce::var());
+        browser->emitEventIfBrowserIsVisible ("pluginFrame", juce::var());
     });
     for (std::size_t i = 0; i < controls.size(); ++i)
         sync->addSlider (*controls[i], *relays[i]);
@@ -178,14 +118,9 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
         sync->addToggle (*toggles[i], *toggleRelays[i]);
     sync->start();
 
-    // The page is drawn at 1000 x 860 (900 in the listening build) and scales to
-    // the window, so the window resizes at a fixed aspect ratio.
-    // The listening build adds the Reverb panel (issue #34): a taller page (style.css).
-#if TIMELOOPER_TUNING
-    const auto width = 1000, height = 900;
-#else
-    const auto width = 1000, height = 860;
-#endif
+    // The page is drawn at a fixed design size (style.css --design-w and --design-h) and
+    // scales to the window, so the window resizes at a fixed aspect ratio.
+    const auto width = 360, height = 280;
     setResizable (true, true);
     setResizeLimits (width * 3 / 4, height * 3 / 4, width * 2, height * 2);
     getConstrainer()->setFixedAspectRatio (static_cast<double> (width) / height);

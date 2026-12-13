@@ -1,4 +1,4 @@
-// The real editor, WebView and all, under a UC4-style MIDI flood: the message thread must
+// The real editor, WebView and all, under a controller-style MIDI flood: the message thread must
 // keep running. On Linux the WebView is a WebKitGTK child process fed through a pipe, and
 // a flood used to stall the message thread in write() until the host killed the plugin.
 //
@@ -6,6 +6,7 @@
 //   xvfb-run -a ./Builds/<dir>/Tests "[.editor]"
 
 #include <PluginProcessor.h>
+#include <params/MidiMap.h>
 #include <catch2/catch_test_macros.hpp>
 #include <atomic>
 #include <chrono>
@@ -73,9 +74,11 @@ TEST_CASE ("Editor: a MIDI flood with the window open never stalls the message t
     });
 
     // The host's audio thread: a 64-sample block every millisecond, each carrying a sweep of
-    // every knob on the default map, on channel 16 like the UC4 setup. 1000 blocks a second.
+    // every control on the default map, on channel 16. 1000 blocks a second.
     std::thread audio ([&] {
-        const int knobs[] = { 14, 15, 16, 17, 18, 19, 20, 24, 25, 26, 27, 28, 29, 85, 86, 88, 112, 113, 114, 115, 116 };
+        std::vector<int> knobs;
+        for (const auto& entry : midimap::entries)
+            knobs.push_back (entry.cc);
         juce::AudioBuffer<float> buffer (2, 64);
         int step = 0;
         const auto end = Clock::now() + std::chrono::seconds (floodSeconds);

@@ -1,11 +1,12 @@
 // Which thread a CC changes parameters on. It must be the audio thread, inside processBlock,
 // so a VST3 host hears about it through that process call. Changed on the message thread,
 // JUCE's VST3 wrapper calls the host's IComponentHandler from it, and on Linux with no
-// editor open that is a thread inside the plug-in, not the host's: Bitwig hung its audio
-// thread and killed the plug-in after one turn of a UC4 encoder (2026-12-12).
+// editor open that is a thread inside the plug-in, not the host's: a host can hang its
+// audio thread on that.
 
+#include "helpers/test_helpers.h"
 #include <PluginProcessor.h>
-#include <capsules/time-looper/MidiMap.h>
+#include <params/MidiMap.h>
 #include <catch2/catch_test_macros.hpp>
 #include <atomic>
 #include <thread>
@@ -65,16 +66,16 @@ TEST_CASE ("MIDI threads: a CC moves its parameter on the audio thread, never th
     PluginProcessor processor;
     processor.prepareToPlay (48000.0, 256);
     Threads threads;
-    auto& time = parameter (processor, "wet_time");
-    time.addListener (&threads);
-    const auto cc = timelooper::midimap::find ("wet_time")->cc;
+    auto& gain = parameter (processor, test::knob().id);
+    gain.addListener (&threads);
+    const auto cc = test::knobCc();
 
     play (processor, threads, 300, [&] (int b) {
         juce::MidiBuffer midi;
         midi.addEvent (juce::MidiMessage::controllerEvent (16, cc, (b * 3) % 128), 0);
         return midi;
     });
-    time.removeListener (&threads);
+    gain.removeListener (&threads);
 
     INFO ("audio " << threads.onAudio.load() << ", message " << threads.onMessage.load() << ", elsewhere " << threads.elsewhere.load());
     CHECK (threads.onAudio > 100);
@@ -86,67 +87,26 @@ TEST_CASE ("MIDI threads: a learned CC also moves its parameter on the audio thr
 {
     PluginProcessor processor;
     processor.prepareToPlay (48000.0, 256);
-    processor.midiLearn ("mix");
+    processor.midiLearn (test::knob().id);
+    const auto cc = test::freeCcs()[0];
     {
         juce::AudioBuffer<float> buffer (2, 256);
         juce::MidiBuffer midi;
-        midi.addEvent (juce::MidiMessage::controllerEvent (3, 70, 1), 0);
+        midi.addEvent (juce::MidiMessage::controllerEvent (3, cc, 1), 0);
         processor.processBlock (buffer, midi);
         processor.applyMidi();
     }
-    REQUIRE (processor.midiState()["mappings"]["mix"].size() == 1);
+    REQUIRE (processor.midiState()["mappings"][test::knob().id].size() == 1);
 
     Threads threads;
-    auto& mix = parameter (processor, "mix");
-    mix.addListener (&threads);
+    auto& gain = parameter (processor, test::knob().id);
+    gain.addListener (&threads);
     play (processor, threads, 200, [&] (int b) {
         juce::MidiBuffer midi;
-        midi.addEvent (juce::MidiMessage::controllerEvent (3, 70, (b * 5) % 128), 0);
+        midi.addEvent (juce::MidiMessage::controllerEvent (3, cc, (b * 5) % 128), 0);
         return midi;
     });
-    mix.removeListener (&threads);
+    gain.removeListener (&threads);
     CHECK (threads.onAudio > 50);
     CHECK (threads.onMessage == 0);
 }
-
-#if TIMELOOPER_TUNING
-TEST_CASE ("MIDI threads: Reset Knobs resets on the audio thread, whoever presses it", "[midi][thread]")
-{
-    PluginProcessor processor;
-    processor.prepareToPlay (48000.0, 256);
-    Threads threads;
-    auto& size = parameter (processor, "reverb_size");
-    auto& reset = parameter (processor, "reverb_reset");
-    size.setValueNotifyingHost (0.9f);
-    size.addListener (&threads);
-    const auto cc = timelooper::midimap::find ("reverb_reset")->cc;
-
-    // Pressed by MIDI (block 10) and by the host or the panel (from this thread, after
-    // block 50).
-    std::atomic<bool> hostPressed { false };
-    play (processor, threads, 120, [&] (int b) {
-        juce::MidiBuffer midi;
-        if (b == 10)
-            midi.addEvent (juce::MidiMessage::controllerEvent (16, cc, 127), 0);
-        if (b == 11)
-            midi.addEvent (juce::MidiMessage::controllerEvent (16, cc, 0), 0);
-        if (b == 50)
-        {
-            size.setValueNotifyingHost (0.9f);   // counted below as one move off the audio thread
-            juce::MessageManager::callAsync ([&] {
-                reset.setValueNotifyingHost (1.0f);
-                hostPressed = true;
-            });
-        }
-        return midi;
-    });
-    size.removeListener (&threads);
-
-    CHECK (hostPressed);
-    CHECK (size.getValue() == 0.5f);
-    CHECK (reset.getValue() == 0.0f);
-    // Two resets on the audio thread, plus the one test move made from the audio thread too.
-    CHECK (threads.onAudio == 3);
-    CHECK (threads.onMessage == 0);
-}
-#endif

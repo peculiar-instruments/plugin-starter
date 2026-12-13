@@ -1,23 +1,17 @@
 #include "PluginProcessor.h"
-#include "capsules/time-looper/Readouts.h"
-#include "capsules/time-looper/TypedValue.h"
 #include "PluginEditor.h"
-#include "dsp/SafetyClip.h"
-#include "params/Params.h"
-#include "capsules/time-looper/Parameters.h"
-#include "capsules/time-looper/MidiMap.h"
+#include "params/MidiMap.h"
 #include <algorithm>
-#include <limits>
 #include <locale>
 #include <sstream>
 
 namespace
 {
-constexpr auto stateType = "TimeLooperState";
+// The state's root tag and schema version. The host keeps each plugin's state apart, so the
+// tag needs no renaming per plugin; never change it once a plugin is released.
+constexpr auto stateType = "PluginState";
 constexpr auto schemaKey = "schemaVersion";
 constexpr int schemaVersion = 1;
-// The development ID of the output gain before #7 fixed it as output_gain; old states are migrated.
-constexpr auto draftOutputGainId = "draft_output_gain";
 // MIDI learn mappings, saved beside the parameters: <MIDI_MAP><MAP param channel cc/></MIDI_MAP>.
 // Channel is 1..16 as people count them.
 constexpr auto midiMapTag = "MIDI_MAP";
@@ -29,59 +23,22 @@ struct ParameterBounds
     float maximum;
 };
 
-namespace capsuleParams = timelooper::param;
-
-// Engine parameters first, then the capsule's own table.
-constexpr std::array engineFloats { &params::outputGain, &params::inputTrim };
-
 constexpr auto parameterBounds = [] {
-    std::array<ParameterBounds, engineFloats.size() + capsuleParams::floats.size()
-                                    + capsuleParams::stepped.size() + capsuleParams::bools.size()> bounds {};
+    std::array<ParameterBounds, capsule::param::floats.size() + capsule::param::stepped.size() + capsule::param::bools.size()> bounds {};
     std::size_t i = 0;
-    for (const auto* p : engineFloats)
+    for (const auto* p : capsule::param::floats)
         bounds[i++] = { p->id, p->minimum, p->maximum };
-    for (const auto* p : capsuleParams::floats)
-        bounds[i++] = { p->id, p->minimum, p->maximum };
-    for (const auto* p : capsuleParams::stepped)
+    for (const auto* p : capsule::param::stepped)
         bounds[i++] = { p->id, 0.0f, static_cast<float> (p->count - 1) };
-    for (const auto* p : capsuleParams::bools)
+    for (const auto* p : capsule::param::bools)
         bounds[i++] = { p->id, 0.0f, 1.0f };
     return bounds;
 }();
 
-// A prototype parameter ID (before v1.0.0) as released: proto_tune_rv_* became reverb_*,
-// proto_tune_reverb reverb_algo, proto_tune_fade_floor fade_floor, and the other proto_*
-// lost the prefix. Any other ID is returned as it is.
-juce::String releasedId (const juce::String& id)
-{
-    if (id.startsWith ("proto_tune_rv_"))
-        return "reverb_" + id.fromFirstOccurrenceOf ("proto_tune_rv_", false, false);
-    if (id == "proto_tune_reverb")
-        return "reverb_algo";
-    if (id == "proto_tune_fade_floor")
-        return "fade_floor";
-    return id.startsWith ("proto_") ? id.fromFirstOccurrenceOf ("proto_", false, false) : id;
-}
-
-bool isValidState (juce::XmlElement& xml)
+bool isValidState (const juce::XmlElement& xml)
 {
     if (!xml.hasTagName (stateType) || xml.getStringAttribute (schemaKey) != juce::String (schemaVersion))
         return false;
-
-    // Migrate the development ID of the output gain.
-    if (auto* draft = xml.getChildByAttribute ("id", draftOutputGainId);
-        draft != nullptr && xml.getChildByAttribute ("id", params::outputGain.id) == nullptr)
-        draft->setAttribute ("id", params::outputGain.id);
-
-    // Migrate the prototype IDs (proto_*, renamed for v1.0.0), in parameters and MIDI mappings.
-    for (auto* child : xml.getChildIterator())
-    {
-        if (child->hasTagName ("PARAM"))
-            child->setAttribute ("id", releasedId (child->getStringAttribute ("id")));
-        else if (child->hasTagName (midiMapTag))
-            for (auto* entry : child->getChildWithTagNameIterator ("MAP"))
-                entry->setAttribute ("param", releasedId (entry->getStringAttribute ("param")));
-    }
 
     // Every known parameter may appear at most once, with a finite in-range value.
     // Unknown IDs (from a newer or older build) are skipped, not fatal.
@@ -121,13 +78,7 @@ bool isValidState (juce::XmlElement& xml)
 juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
-    for (const auto* p : engineFloats)
-        layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { p->id, p->versionHint }, p->name,
-            juce::NormalisableRange<float> { p->minimum, p->maximum, 0.0f, p->skew },
-            p->defaultValue, juce::AudioParameterFloatAttributes {}.withLabel (p->unit)));
-
-    for (const auto* p : capsuleParams::floats)
+    for (const auto* p : capsule::param::floats)
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { p->id, p->versionHint }, p->name,
             juce::NormalisableRange<float> { p->minimum, p->maximum, 0.0f, p->skew },
@@ -135,19 +86,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
 
     // Stepped knobs are floats with whole-number steps, so the WebView knob drives them;
     // their text is the step name.
-    for (const auto* p : capsuleParams::stepped)
+    for (const auto* p : capsule::param::stepped)
     {
         const auto* stepped = p;
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { p->id, p->versionHint }, p->name,
-            juce::NormalisableRange<float> { 0.0f, static_cast<float> (p->count - 1), p->continuous ? 0.0f : 1.0f },
+            juce::NormalisableRange<float> { 0.0f, static_cast<float> (p->count - 1), 1.0f },
             static_cast<float> (p->defaultIndex),
             juce::AudioParameterFloatAttributes {}
                 .withStringFromValueFunction ([stepped] (float value, int) {
                     const auto index = juce::jlimit (0, stepped->count - 1, juce::roundToInt (value));
-                    // Clock between steps (Smooth): the rate itself.
-                    if (stepped == &capsuleParams::clock && std::abs (value - static_cast<float> (index)) > 0.01f)
-                        return juce::String (timelooper::clockNominalKHz (static_cast<double> (value)), 1) + " kHz";
                     return juce::String (stepped->labels[static_cast<std::size_t> (index)]);
                 })
                 .withValueFromStringFunction ([stepped] (const juce::String& text) {
@@ -158,26 +106,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
                 })));
     }
 
-    for (const auto* p : capsuleParams::bools)
+    for (const auto* p : capsule::param::bools)
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { p->id, p->versionHint }, p->name, p->defaultValue));
     return layout;
 }
 
 // How MIDI moves each parameter, and its default CC, in getParameters() order. Both come
-// from midi/midi-map.json (capsules/time-looper/MidiMap.h), which covers every parameter.
-static_assert (std::size (timelooper::midimap::entries) <= engine::MidiLearn::maxControls,
+// from the capsule's midi-map.json (params/MidiMap.h), which covers every parameter.
+static_assert (std::size (midimap::entries) <= engine::MidiLearn::maxControls,
     "midi-map.json: more host parameters than MidiLearn's 64-bit control mask holds");
 std::vector<engine::MidiControl> midiTargets (const juce::AudioProcessor& processor)
 {
-    using timelooper::midimap::MapKind;
-    using timelooper::midimap::MapValues;
+    using midimap::MapKind;
+    using midimap::MapValues;
     std::vector<engine::MidiControl> controls;
     for (const auto* p : processor.getParameters())
     {
         const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*> (p);
         const auto id = ranged != nullptr ? ranged->getParameterID() : juce::String();
-        const auto* entry = timelooper::midimap::find (id.toStdString());
+        const auto* entry = midimap::find (id.toStdString());
         jassert (entry != nullptr);   // MidiMap.h checks this at compile time
         if (entry == nullptr)
         {
@@ -185,9 +133,9 @@ std::vector<engine::MidiControl> midiTargets (const juce::AudioProcessor& proces
             continue;
         }
         const auto kind = [&] {
-            if (entry->reaction == timelooper::midimap::MapReaction::continuous)
+            if (entry->reaction == midimap::MapReaction::continuous)
                 return engine::MidiTarget::continuous;
-            if (entry->reaction == timelooper::midimap::MapReaction::momentary)
+            if (entry->reaction == midimap::MapReaction::momentary)
                 return engine::MidiTarget::momentary;
             switch (entry->kind)
             {
@@ -199,10 +147,6 @@ std::vector<engine::MidiControl> midiTargets (const juce::AudioProcessor& proces
             return engine::MidiTarget::continuous;
         }();
         controls.push_back ({ kind, entry->options, entry->cc });
-        if (id == timelooper::param::clock.id)
-            controls.back().zoneTops = timelooper::clockCcTops;
-        else if (id == timelooper::param::rampShape.id)
-            controls.back().zoneTops = timelooper::rampShapeCcTops;
     }
     return controls;
 }
@@ -223,28 +167,22 @@ PluginProcessor::PluginProcessor()
       learn (midiTargets (*this))
 {
     const auto add = [this] (const auto* p) { values.emplace_back (p, &raw (parameters, p->id)); };
-    for (const auto* p : engineFloats)
+    for (const auto* p : capsule::param::floats)
         add (p);
-    for (const auto* p : capsuleParams::floats)
+    for (const auto* p : capsule::param::stepped)
         add (p);
-    for (const auto* p : capsuleParams::stepped)
+    for (const auto* p : capsule::param::bools)
         add (p);
-    for (const auto* p : capsuleParams::bools)
-        add (p);
-#if TIMELOOPER_TUNING
-    // Found once here: looking up by ID builds a String, which the audio thread must not.
-    reverbReset = parameters.getParameter (capsuleParams::tuneReverbReset.id);
-    const std::array knobs { &capsuleParams::tuneReverbSize, &capsuleParams::tuneReverbDecay, &capsuleParams::tuneReverbPreDelay,
-                             &capsuleParams::tuneReverbHighCut, &capsuleParams::tuneReverbDiffusion };
-    for (std::size_t i = 0; i < knobs.size(); ++i)
-        reverbKnobs[i] = parameters.getParameter (knobs[i]->id);
-#endif
-    resetAll = parameters.getParameter (capsuleParams::resetAll.id);
-    for (auto* p : getParameters())
-        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
-            ranged != nullptr && ranged != resetAll && ranged->getParameterID() != params::outputGain.id && ranged->getParameterID() != params::inputTrim.id)
-            resettable.push_back (ranged);
     startTimer (10);
+}
+
+float PluginProcessor::value (const void* parameter) const noexcept
+{
+    for (const auto& [key, atomic] : values)
+        if (key == parameter)
+            return atomic->load (std::memory_order_relaxed);
+    jassertfalse;
+    return 0.0f;
 }
 
 //==============================================================================
@@ -322,34 +260,6 @@ void setFromAudioThread (juce::AudioProcessorParameter& p, float value) noexcept
 }
 }
 
-void PluginProcessor::applyReverbReset() noexcept
-{
-#if TIMELOOPER_TUNING
-    if (reverbReset == nullptr || reverbReset->getValue() < 0.5f)
-        return;
-    for (auto* knob : reverbKnobs)
-        if (knob != nullptr)
-            setFromAudioThread (*knob, knob->getDefaultValue());
-    setFromAudioThread (*reverbReset, 0.0f);
-#endif
-}
-
-void PluginProcessor::applyResetAll (int samples) noexcept
-{
-    if (resetAll == nullptr || resetAll->getValue() < 0.5f)
-    {
-        resetHeld = 0.0;
-        return;
-    }
-    resetHeld += samples;
-    if (resetHeld < resetHoldSamples)
-        return;
-    for (auto* p : resettable)
-        setFromAudioThread (*p, p->getDefaultValue());
-    setFromAudioThread (*resetAll, 0.0f);
-    resetHeld = 0.0;
-}
-
 void PluginProcessor::receiveMidi (const juce::MidiBuffer& midi) noexcept
 {
     // Raw bytes, so nothing is built or allocated: a CC is 0xBn, controller, value.
@@ -360,52 +270,6 @@ void PluginProcessor::receiveMidi (const juce::MidiBuffer& midi) noexcept
                 meta.data[0] & 0x0f, meta.data[1] & 0x7f, meta.data[2] & 0x7f,
                 [&] (int index) { return all.getUnchecked (index)->getValue(); },
                 [&] (int index, float value) { setFromAudioThread (*all.getUnchecked (index), value); });
-    applyReverbReset();
-}
-
-juce::String PluginProcessor::describeParameter (const juce::String& id) const
-{
-    const auto get = getter();
-    return juce::String (timelooper::readout::describe (id.toStdString(), timelooper::Capsule::read (get),
-                                                        timelooper::Capsule::tickRate (get)));
-}
-
-juce::var PluginProcessor::positionForText (const juce::String& id, const juce::String& text) const
-{
-    auto* parameter = parameters.getParameter (id);
-    const auto* target = parameters.getRawParameterValue (id);
-    if (parameter == nullptr || target == nullptr)
-        return {};
-    // The readout as it would be with this knob at `position` and everything else as now.
-    const auto describeAt = [&] (float position) {
-        const auto moved = parameter->convertFrom0to1 (position);
-        const auto get = [&] (const auto& entry) {
-            for (const auto& [key, atomic] : values)
-                if (key == &entry)
-                    return atomic == target ? moved : atomic->load (std::memory_order_relaxed);
-            return 0.0f;
-        };
-        auto shown = timelooper::readout::describe (id.toStdString(), timelooper::Capsule::read (get), timelooper::Capsule::tickRate (get));
-        // Clock on its steps (Smooth off) has no readout of its own: the step names
-        // ("16 kHz") are what it shows.
-        if (shown.empty() && id == timelooper::param::clock.id)
-            shown = capsuleParams::clock.labels[static_cast<std::size_t> (std::lround (position * static_cast<float> (capsuleParams::clock.count - 1)))];
-        return shown;
-    };
-    const auto current = parameter->getValue();
-    if (describeAt (current).empty())
-        return {};
-    const auto position = timelooper::typed::positionFor (text.toStdString(), describeAt, current);
-    return position ? static_cast<double> (*position) : -1.0;
-}
-
-float PluginProcessor::value (const void* parameter) const noexcept
-{
-    for (const auto& [key, atomic] : values)
-        if (key == parameter)
-            return atomic->load (std::memory_order_relaxed);
-    jassertfalse;
-    return 0.0f;
 }
 
 PluginProcessor::~PluginProcessor() = default;
@@ -444,8 +308,7 @@ bool PluginProcessor::isMidiEffect() const
 
 double PluginProcessor::getTailLengthSeconds() const
 {
-    // The loop plays and frozen sound holds with no input, so the host must keep calling us.
-    return std::numeric_limits<double>::infinity();
+    return 0.0;
 }
 
 int PluginProcessor::getNumPrograms()
@@ -476,23 +339,11 @@ void PluginProcessor::changeProgramName (int index, const juce::String& newName)
     juce::ignoreUnused (index, newName);
 }
 
+
 //==============================================================================
 void PluginProcessor::prepareToPlay (double sampleRate, int)
 {
-    // Nothing is allocated here: every buffer is sized in ticks and was allocated in the
-    // constructor, independent of the host rate.
-    const auto get = getter();
-    tickDomain.prepare (sampleRate, timelooper::Capsule::mix (get), timelooper::Capsule::dryLevel (get));
-    resetHoldSamples = (sampleRate > 0.0 ? sampleRate : 48000.0) * resetAllHoldSeconds;
-    resetHeld = 0.0;
-    tickDomain.setTickRate (timelooper::Capsule::tickRate (get));
-    capsule.set (timelooper::Capsule::read (get));
-    capsule.reset();
-    ramp.prepare (sampleRate);
-    ramping = false;
-    samplesSeen = 0;
-    outputGain.prepare (sampleRate, value (&params::outputGain));
-    inputTrim.prepare (sampleRate, value (&params::inputTrim));
+    dsp.prepare (sampleRate, capsule::Capsule::read (getter()));
 }
 
 void PluginProcessor::releaseResources() {}
@@ -513,83 +364,24 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 {
     juce::ScopedNoDenormals noDenormals;
     receiveMidi (midi);
-    applyResetAll (buffer.getNumSamples());
-    const auto get = getter();
-    capsule.set (timelooper::Capsule::read (get));
-    tickDomain.setTickRate (timelooper::Capsule::tickRate (get));
 
     const auto samples = buffer.getNumSamples();
-    auto* outLeft = buffer.getWritePointer (0);
-    auto* outRight = buffer.getWritePointer (1);
+    auto* left = buffer.getWritePointer (0);
+    auto* right = buffer.getWritePointer (1);
     // A mono input feeds both sides; from here on the buffer is stereo.
     if (getTotalNumInputChannels() == 1)
         buffer.copyFrom (1, 0, buffer, 0, 0, samples);
 
-    inputTrim.process (outLeft, outRight, outLeft, outRight, samples, value (&params::inputTrim));
-    auto peak = 0.0f;
-    for (int i = 0; i < samples; ++i)
-        peak = std::max ({ peak, std::abs (outLeft[i]), std::abs (outRight[i]) });
-    for (auto shown = inputPeak.load (std::memory_order_relaxed);
-         peak > shown && !inputPeak.compare_exchange_weak (shown, peak, std::memory_order_relaxed);)
-    {
-    }
-
-    // Ramping moves Clock and Mix. It steps on a fixed grid of host samples counted from
-    // prepareToPlay, never on block edges, so the sound doesn't depend on the block size.
-    const auto bounce = timelooper::Capsule::ramp (get);
-    if (bounce.any() && !ramping)
-    {
-        ramp.restart();   // a bounce starts at the knob
-        rampHeld = 0.0f;
-    }
-    ramping = bounce.any();
-    const auto mixKnob = timelooper::Capsule::mix (get);
-    const auto clockKnob = get (capsuleParams::clock);
-    const auto smooth = get (capsuleParams::smooth) > 0.5f;
-    const auto dry = timelooper::Capsule::dryLevel (get);
-    constexpr int grid = 32;
-    for (int done = 0; done < samples;)
-    {
-        auto count = samples - done;
-        auto mixNow = mixKnob;
-        if (ramping)
-        {
-            // Each grid cell holds the value from its own start, however blocks cut it up.
-            if (samplesSeen % grid == 0)
-                rampHeld = ramp.value (bounce.shape);
-            count = std::min (count, grid - static_cast<int> (samplesSeen % grid));
-            const auto at = rampHeld;
-            ramp.advance (count, bounce.speed);
-            if (bounce.clock)
-                tickDomain.setTickRate (timelooper::Capsule::tickRateAt (
-                    timelooper::Capsule::bounce (clockKnob, 0.0f, static_cast<float> (capsuleParams::clock.count - 1), at, bounce.sweepTop), smooth));
-            if (bounce.mix)
-                mixNow = timelooper::Capsule::bounce (mixKnob, 0.0f, 1.0f, at, bounce.sweepTop);
-        }
-        tickDomain.process (capsule, outLeft + done, outRight + done, outLeft + done, outRight + done, count, mixNow, dry);
-        done += count;
-        samplesSeen += count;
-    }
-    // The loop window: measure a little more of the loop buffer, about 8 buffer samples per
-    // host sample, so the whole loop is redrawn every 0.2 s or so at any block size.
-    capsule.scanLoopDisplay (std::max (256, 8 * samples));
-    outputGain.process (outLeft, outRight, outLeft, outRight, samples, value (&params::outputGain));
-    // Dry and wet are both at unity at Mix noon, and the loop adds on top: keep the sum
-    // under 0 dBFS without changing anything below the knee.
-    dsp::safetyClip (outLeft, outRight, samples);
+    dsp.process (left, right, samples, capsule::Capsule::read (getter()));
 }
 
 void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     // Learning and mapped controls still work while bypassed.
     receiveMidi (midi);
-    applyResetAll (buffer.getNumSamples());
-    // Keep the last rendered gain. On re-enable, ramp from it towards the latest parameter value.
+    // The capsule's DSP is not called: the input passes dry.
     if (getTotalNumInputChannels() == 1)
         buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
-    // Dry Kill holds even when bypassed (pedal p. 45), for a plugin on a parallel send.
-    if (timelooper::Capsule::dryLevel (getter()) < 0.5f)
-        buffer.clear();
 }
 
 bool PluginProcessor::hasEditor() const
@@ -665,55 +457,4 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new PluginProcessor();
-}
-
-namespace
-{
-juce::var resultVar (const ReverbPresets::Result& result)
-{
-    auto* object = new juce::DynamicObject();
-    object->setProperty ("ok", result.ok);
-    object->setProperty ("message", result.message);
-    return juce::var (object);
-}
-}
-
-// Presets read parameters in their own units and set them as host gestures, so a load is
-// recorded by automation and undo like a knob move.
-static ReverbPresets::Access presetAccess (juce::AudioProcessorValueTreeState& tree)
-{
-    return {
-        [&tree] (const char* id) {
-            auto* p = tree.getParameter (id);
-            return p != nullptr ? p->convertFrom0to1 (p->getValue()) : 0.0f;
-        },
-        [&tree] (const char* id, float value) {
-            if (auto* p = tree.getParameter (id))
-            {
-                p->beginChangeGesture();
-                p->setValueNotifyingHost (p->convertTo0to1 (value));
-                p->endChangeGesture();
-            }
-        },
-    };
-}
-
-juce::var PluginProcessor::reverbPresetList() const
-{
-    return reverbPresets.list();
-}
-
-juce::var PluginProcessor::reverbPresetSave (const juce::String& name)
-{
-    return resultVar (reverbPresets.save (name, presetAccess (parameters)));
-}
-
-juce::var PluginProcessor::reverbPresetLoad (const juce::String& name, bool withReverb)
-{
-    return resultVar (reverbPresets.load (name, withReverb, presetAccess (parameters)));
-}
-
-juce::var PluginProcessor::reverbPresetDelete (const juce::String& name)
-{
-    return resultVar (reverbPresets.remove (name));
 }

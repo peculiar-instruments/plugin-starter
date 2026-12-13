@@ -13,22 +13,27 @@ include(PamplejuceMacOS)
 # Couple tweaks that IMO should be JUCE defaults
 include(JUCEDefaults)
 
-# Change me!
-# This is the internal name of the project and the name of JUCE's shared code target
-# Note: This cannot have spaces (it may be 2024, but you can't have it all!)
-# Worry not, JUCE's PRODUCT_NAME can have spaces (and is what DAWs display)
+# The plugin's identity: the only place it is set. Scripts read these lines
+# (scripts/identity.sh), so keep each as set(NAME "value") on one line. Change PRODUCT_NAME,
+# BUNDLE_ID and PLUGIN_CODE for each new plugin (README.md); never change them once released.
+#
+# PROJECT_NAME is the internal CMake target name (no spaces). It appears only in build
+# output (Pamplejuce_artefacts, Pamplejuce_VST3), never in a host, so it stays.
 set(PROJECT_NAME "Pamplejuce")
-
-# Worry not, JUCE's PRODUCT_NAME can have spaces (and is what DAWs will display)
-# You can also just have it be the same thing as PROJECT_NAME
-# You may want to append the major version on the end of this (and PROJECT_NAME) ala:
-#   set(PROJECT_NAME "MyPlugin_v${MAJOR_VERSION}")
-# Doing so enables major versions to show up in IDEs and DAWs as separate plugins
-# allowing you to change parameters and behavior without breaking existing user projects
-set(PRODUCT_NAME "Time Looper")
-
+# What DAWs display, and the bundle file names (Plugin Starter.vst3).
+set(PRODUCT_NAME "Plugin Starter")
 set(COMPANY_NAME "Peculiar Instruments")
-set(BUNDLE_ID "com.peculiarinstruments.timelooper")
+# Also the CLAP id.
+set(BUNDLE_ID "com.peculiarinstruments.pluginstarter")
+# Four characters each. The manufacturer code is the company's, the same for every plugin.
+# The plugin code must differ from every other plugin of the company's (Time Looper is TmLp).
+set(PLUGIN_MANUFACTURER_CODE "Pcul")
+set(PLUGIN_CODE "Pstr")
+
+# The capsule this plugin builds: its folder, with the fixed file names Parameters.h, Capsule.h,
+# midi-map.json, ui/capsule.js and tests/ (source/capsules/example/Capsule.h). The only line to
+# change for another capsule.
+set(CAPSULE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/source/capsules/example")
 
 # Change me! Set the plugin formats you want built
 # Valid choices: AAX Unity VST VST3 AU AUv3 Standalone
@@ -77,10 +82,10 @@ juce_add_plugin("${PROJECT_NAME}"
     # On MacOS, plugin is copied to /Users/yourname/Library/Audio/Plug-Ins/
     COPY_PLUGIN_AFTER_BUILD TRUE
 
-    PLUGIN_MANUFACTURER_CODE Pcul
-    PLUGIN_CODE TmLp
-    # MIDI in for MIDI learn: an AU "MIDI-controlled effect" (aumf), decided 2026-12-08
-    # (docs/BEHAVIOUR.md, MIDI control). Still an audio effect slot in Logic.
+    PLUGIN_MANUFACTURER_CODE "${PLUGIN_MANUFACTURER_CODE}"
+    PLUGIN_CODE "${PLUGIN_CODE}"
+    # MIDI in for MIDI learn: an AU "MIDI-controlled effect" (aumf); an aufx effect gets no
+    # MIDI (docs/SPEC.md, MIDI control). Still an audio effect slot in Logic.
     NEEDS_MIDI_INPUT TRUE
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
     FORMATS "${FORMATS}"
@@ -108,52 +113,42 @@ pamplejuce_shared_code_defaults()
 # Just ensure you employ CONFIGURE_DEPENDS so the build system picks up changes
 # If you want to appease the CMake gods and avoid globs, manually add files like so:
 # set(SourceFiles Source/PluginEditor.h Source/PluginProcessor.h Source/PluginEditor.cpp Source/PluginProcessor.cpp)
+# The framework's sources, then the one capsule's (CAPSULE_DIR, without its tests). Other
+# capsule folders are not built. The framework includes the capsule's files by name
+# (#include <Capsule.h>), from CAPSULE_DIR on the include path.
 file(GLOB_RECURSE SourceFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/source/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/source/*.h")
-target_sources(SharedCode INTERFACE ${SourceFiles})
+list(FILTER SourceFiles EXCLUDE REGEX "/source/capsules/")
+file(GLOB_RECURSE CapsuleFiles CONFIGURE_DEPENDS "${CAPSULE_DIR}/*.cpp" "${CAPSULE_DIR}/*.h")
+list(FILTER CapsuleFiles EXCLUDE REGEX "^${CAPSULE_DIR}/tests/")
+target_sources(SharedCode INTERFACE ${SourceFiles} ${CapsuleFiles})
+target_include_directories(SharedCode INTERFACE "${CAPSULE_DIR}")
 
-# The default MIDI CC map, generated from midi/midi-map.json (also read by uc4ctl).
+# The default MIDI CC map, generated from the capsule's midi-map.json (validated at configure time).
 include("${CMAKE_CURRENT_SOURCE_DIR}/midi/MidiMap.cmake")
-timelooper_midi_map(SharedCode "${CMAKE_CURRENT_SOURCE_DIR}/midi/midi-map.json" "${CMAKE_CURRENT_BINARY_DIR}/generated")
+plugin_midi_map(SharedCode "${CAPSULE_DIR}/midi-map.json" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 # Adds a BinaryData target for embedding assets into the binary
-juce_add_binary_data(TimeLooperUI
-    HEADER_NAME TimeLooperUI.h
-    NAMESPACE TimeLooperUI
+juce_add_binary_data(PluginUI
+    HEADER_NAME PluginUI.h
+    NAMESPACE PluginUI
     SOURCES
         source/ui/index.html
         source/ui/style.css
         source/ui/app.js
         source/ui/rotary.js
-        source/ui/toggle.js
-        source/ui/switch.js
-        source/ui/selector.js
-        source/ui/presets.js
-        source/ui/display.js
         source/ui/midi.js
-        source/ui/describe.js
         source/ui/knob.png
-        source/ui/knob-large.png
-        source/ui/enamel.png
-        source/ui/walnut.png
-        source/ui/screw.png
-        source/ui/serif-600.woff2
-        source/ui/serif-700.woff2
-        source/ui/sans-600.woff2
+        # The capsule's controls
+        "${CAPSULE_DIR}/ui/capsule.js"
         JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js)
-set_target_properties(TimeLooperUI PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+set_target_properties(PluginUI PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 # MacOS only: Cleans up folder and target organization on Xcode.
 pamplejuce_xcode_prettify()
 
-# The listening controls (the Tuning and Reverb panels). On by default: v1 ships with them
-# visible (thegdyne, 2026-12-13). -DTIMELOOPER_TUNING=OFF builds without them.
-option(TIMELOOPER_TUNING "Listening controls (Tuning and Reverb panels)" ON)
-
 # This is where you can set preprocessor definitions for JUCE and your plugin
 target_compile_definitions(SharedCode
     INTERFACE
-
-    TIMELOOPER_TUNING=$<BOOL:${TIMELOOPER_TUNING}>
 
     JUCE_WEB_BROWSER=1
     JUCE_USE_CURL=0     # If you set this to 1, add `NEEDS_CURL TRUE` to the `juce_add_plugin` call
@@ -164,6 +159,8 @@ target_compile_definitions(SharedCode
 
     # lets the app known if we're Debug or Release
     CMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
+    # The capsule's MIDI map, for the test that compares it with the built table
+    CAPSULE_MIDI_MAP="${CAPSULE_DIR}/midi-map.json"
     VERSION="${CURRENT_VERSION}"
 
 )
@@ -175,7 +172,7 @@ target_compile_definitions(SharedCode
 # This allows the JUCE plugin targets and the Tests target to link against it
 target_link_libraries(SharedCode
     INTERFACE
-    TimeLooperUI
+    PluginUI
     melatonin_inspector
     juce_audio_utils
     juce_audio_processors
@@ -187,8 +184,8 @@ target_link_libraries(SharedCode
 
 # Link-time optimisation for release builds. The Linux dev folder (build-linux) turns it off:
 # an LTO link took about 2 minutes on every change (docs/LINUX.md).
-option(TIMELOOPER_LTO "Link-time optimisation in Release builds" ON)
-if (TIMELOOPER_LTO)
+option(PLUGIN_LTO "Link-time optimisation in Release builds" ON)
+if (PLUGIN_LTO)
     target_link_libraries(SharedCode INTERFACE juce::juce_recommended_lto_flags)
 endif ()
 
@@ -200,6 +197,9 @@ include(PamplejuceIPP)
 
 # Everything related to the tests target
 pamplejuce_add_tests()
+# The capsule's own tests (CAPSULE_DIR/tests/*.cpp), in the same Tests executable.
+file(GLOB_RECURSE CapsuleTests CONFIGURE_DEPENDS "${CAPSULE_DIR}/tests/*.cpp")
+target_sources(Tests PRIVATE ${CapsuleTests})
 
 # On Linux, juce_add_plugin gives the plugin its WebKit/GTK headers and the embedded
 # subprocess helper (NEEDS_WEB_BROWSER); the test executable compiles the same
@@ -212,11 +212,15 @@ endif ()
 
 # A small VST3 host that checks which threads the built plug-in uses to tell the host about
 # parameter changes (tools/vst3-thread-probe). Off by default; see docs/LINUX.md.
-option(TIMELOOPER_VST3_PROBE "Build the VST3 thread probe" OFF)
-if (TIMELOOPER_VST3_PROBE)
+option(PLUGIN_VST3_PROBE "Build the VST3 thread probe" OFF)
+if (PLUGIN_VST3_PROBE)
     juce_add_console_app(Vst3ThreadProbe PRODUCT_NAME "Vst3ThreadProbe")
     target_sources(Vst3ThreadProbe PRIVATE tools/vst3-thread-probe/Main.cpp)
-    target_compile_definitions(Vst3ThreadProbe PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+    # Its default CC: the first default CC in the capsule's midi-map.json.
+    file(READ "${CAPSULE_DIR}/midi-map.json" probeMap)
+    string(JSON probeCc GET "${probeMap}" parameters 0 cc)
+    target_compile_definitions(Vst3ThreadProbe PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
+        PROBE_DEFAULT_CC=${probeCc})
     target_link_libraries(Vst3ThreadProbe PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif ()
 
@@ -225,9 +229,6 @@ find_program(NODE_EXECUTABLE node)
 if (NODE_EXECUTABLE)
     add_test(NAME RotaryControlJS COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/RotaryControl.test.mjs")
 endif()
-
-# A separate target for Benchmarks (keeps the Tests target fast)
-pamplejuce_add_benchmarks()
 
 # Output some config for CI (like our PRODUCT_NAME)
 include(GitHubENV)

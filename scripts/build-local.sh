@@ -56,13 +56,13 @@ main() {
     say "Building $(git log -1 --format='%h %s')"
 
     local build=Builds/local
-    # Listening builds include the Tuning and Reverb panels (on by default since v1).
-    cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DTIMELOOPER_TUNING=ON
+    cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release
     # The build also copies both plugins into ~/Library/Audio/Plug-Ins.
     cmake --build "$build" --target Pamplejuce_AU Pamplejuce_VST3
 
-    local au="$HOME/Library/Audio/Plug-Ins/Components/Time Looper.component"
-    local vst3="$HOME/Library/Audio/Plug-Ins/VST3/Time Looper.vst3"
+    source scripts/identity.sh
+    local au="$HOME/Library/Audio/Plug-Ins/Components/$PRODUCT_NAME.component"
+    local vst3="$HOME/Library/Audio/Plug-Ins/VST3/$PRODUCT_NAME.vst3"
     local bundle
     for bundle in "$au" "$vst3"; do
         [ -d "$bundle" ] || die "not installed: $bundle"

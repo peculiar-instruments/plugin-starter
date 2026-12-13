@@ -23,8 +23,8 @@ export const valueHoldMs = 1500;
 // `parse`, if given, turns typed text into a knob position (0..1), or a promise of it: -1
 // for text that matches nothing, nothing at all for "not mine, read it as a plain number".
 //
-// `snaps`, if given, says whether a stepped knob is stepping right now: Clock stops
-// snapping to its steps while Smooth is on. It defaults to always.
+// `snaps`, if given, says whether a stepped knob is stepping right now (a knob can have a
+// mode that lets it move between its steps). It defaults to always.
 //
 // The knob is a plain element with role="slider". There is no native <input type="range">
 // underneath, so the browser's own slider handling can't fight the drag.
@@ -57,10 +57,10 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   let ready = false;
   let entryTicket = 0;   // which box (and which Enter in it) a reply from `parse` is for
   const stepCount = valueLabels.length > 1 ? valueLabels.length - 1 : 0;
-  // Stepped knobs take typing only where the plugin reads the text (Clock: a rate, landing on
-  // the nearest step unless Smooth is on).
+  // Stepped knobs take typing only where the plugin reads the text (a rate, say, landing on
+  // the nearest step).
   if (!stepCount || parse) value.title = parse ? "Double-click to type a value, in these units or others (2.5 s, 40 ms, 800 Hz)" : "Double-click to enter a value";
-  // Scale ticks round the knob: one per step for a short stepped list (Clock), else ten
+  // Scale ticks round the knob: one per step for a short stepped list, else ten
   // divisions. The stylesheet draws them from this angle.
   dial.style.setProperty("--tick", `${270 / (stepCount && stepCount <= 12 ? stepCount : 10)}deg`);
 

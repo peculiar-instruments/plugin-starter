@@ -14,8 +14,10 @@ TEST_CASE ("Plugin instance", "[instance]")
 
     SECTION ("name")
     {
+        // PRODUCT_NAME in CMakeLists.txt, so the test needs no edit per plugin.
+        CHECK_FALSE (testPlugin.getName().isEmpty());
         CHECK_THAT (testPlugin.getName().toStdString(),
-            Catch::Matchers::Equals ("Time Looper"));
+            Catch::Matchers::Equals (JucePlugin_Name));
     }
 
     SECTION ("program name")
