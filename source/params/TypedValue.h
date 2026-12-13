@@ -26,7 +26,9 @@ namespace params
 // readout.
 //
 // - Units are optional and convert: "2.5 s" = "2500 ms", "1.2 kHz" = "1200 Hz" = "1.2k".
-//   A bare number is read in whichever unit the readout would show it in.
+//   A bare number finds the readout that shows that number, in either scale of the unit
+//   shown now (ms or s, Hz or kHz): on a Time knob showing "55 ms", "300" is 300 ms and
+//   "1" is 1.00 s, since no readout says "1 ms".
 // - Words must match the readout's. A name alone ("Lo-Fi", "Octave") picks that step.
 // - Out of range goes to the nearest end.
 // - A value the readout shows over a span of the knob lands in the middle of that span,
@@ -53,19 +55,33 @@ inline std::string fixed (double value, int decimals)
     return text;
 }
 
+// `value` rounded to `decimals` places.
+inline double rounded (double value, int decimals)
+{
+    auto scale = 1.0;
+    for (int i = 0; i < decimals; ++i)
+        scale *= 10.0;
+    return static_cast<double> (std::llround (value * scale)) / scale;
+}
+
 // A float parameter's readout at `value`: "340 ms", "1.20 s", "12.0 kHz", "+6.0 dB", "45 %".
-// Decimal places follow the range, about a thousandth of it: 0-100 % shows "45 %", 0-24 dB
-// "6.0 dB", 0.25-2 x "1.00 x". Over a second, ms show as s; over 1000 Hz, as kHz.
+// Decimal places follow the range: 2 - floor(log10(span)), 0 to 2, so a step of a hundredth
+// to a thousandth of it (0-100 % shows "45 %", 0-24 dB "6.0 dB", 0.25-2 x "1.00 x"). From
+// 1000 ms the readout is in s, from 1000 Hz in kHz, deciding on the value as it would be
+// shown, so one value never has two readouts ("1000 ms" and "1.00 s").
 inline std::string readout (const FloatParameter& p, float value)
 {
     const std::string_view unit = p.unit;
     const double v = value;
     const auto span = std::abs (static_cast<double> (p.maximum) - static_cast<double> (p.minimum));
     const auto places = span > 0.0 ? std::clamp (2 - static_cast<int> (std::floor (std::log10 (span))), 0, 2) : 2;
-    if (unit == "ms" && std::abs (v) >= 1000.0)
+    if (unit == "ms" && std::abs (rounded (v, places)) >= 1000.0)
         return fixed (v / 1000.0, 2) + " s";
-    if (unit == "Hz" && std::abs (v) >= 1000.0)
-        return fixed (v / 1000.0, std::abs (v) >= 10000.0 ? 1 : 2) + " kHz";
+    if (unit == "Hz" && std::abs (rounded (v, places)) >= 1000.0)
+    {
+        const auto k = v / 1000.0;
+        return fixed (k, std::abs (rounded (k, 2)) >= 10.0 ? 1 : 2) + " kHz";
+    }
     // dB and semitones are signed: "+6.0 dB", "-12.0 st", "0.0 dB".
     const auto number = fixed (v, places);
     const auto signedUnit = unit == "dB" || unit == "st";
@@ -94,7 +110,9 @@ struct Reading
 
 // A plain decimal number at the start of `t`: sign, digits, '.' or ',' and digits. No
 // exponents or hex, and the same whatever the C locale (a host may have set one that
-// expects a comma). Returns the characters used, 0 if there is no number.
+// expects a comma). A comma is a decimal point ("3,5 dB"), except one after digits and
+// before exactly three more, which separates thousands ("1,200 Hz" is 1200).
+// Returns the characters used, 0 if there is no number.
 inline std::size_t readNumber (const std::string& t, double& number)
 {
     std::size_t i = 0;
@@ -103,8 +121,19 @@ inline std::size_t readNumber (const std::string& t, double& number)
         sign = t[i++] == '-' ? -1.0 : 1.0;
     double whole = 0.0, fraction = 0.0, scale = 1.0;
     bool digits = false;
-    for (; i < t.size() && std::isdigit (static_cast<unsigned char> (t[i])); ++i, digits = true)
-        whole = whole * 10.0 + (t[i] - '0');
+    const auto digit = [&t] (std::size_t at) { return at < t.size() && std::isdigit (static_cast<unsigned char> (t[at])); };
+    for (;;)
+    {
+        for (; digit (i); ++i, digits = true)
+            whole = whole * 10.0 + (t[i] - '0');
+        // Thousands: "1,200" (a comma, three digits, then no digit).
+        if (digits && i < t.size() && t[i] == ',' && digit (i + 1) && digit (i + 2) && digit (i + 3) && !digit (i + 4))
+        {
+            ++i;
+            continue;
+        }
+        break;
+    }
     if (i < t.size() && (t[i] == '.' || t[i] == ','))
     {
         const auto point = i++;
@@ -226,7 +255,13 @@ inline bool hasWords (const Reading& readout, const Reading& typed)
 
 // The knob position (0..1) for `text`, or nothing if no readout matches it.
 // `describeAt (position)` gives the readout at that position; `current` is where the knob
-// is now (ties go to the reading in the unit it shows now, then the nearest position).
+// is now. The nearest readout wins; ties go to the reading in the unit shown now, then to
+// the nearest position.
+//
+// A sweep of `points` positions finds it roughly, then narrower sweeps round the best one
+// find readouts too narrow for the first sweep to land on (a skewed knob shows more
+// readouts at one end than the sweep has points), and bisection finds the edges of the
+// span the readout covers. The knob goes to the middle of that span.
 template <typename Describe>
 std::optional<float> positionFor (std::string_view text, Describe&& describeAt, float current, int points = 2001)
 {
@@ -258,18 +293,13 @@ std::optional<float> positionFor (std::string_view text, Describe&& describeAt, 
         }
     };
 
-    std::vector<std::string> shown (static_cast<std::size_t> (points));
-    std::optional<Score> best;
-    int bestIndex = -1;
-    for (int i = 0; i < points; ++i)
-    {
-        const auto position = static_cast<float> (i) / static_cast<float> (points - 1);
-        shown[static_cast<std::size_t> (i)] = describeAt (position);
-        const auto written = read (shown[static_cast<std::size_t> (i)]);
+    // How well the readout `shown` at `position` matches; nothing if it can't.
+    const auto score = [&] (float position, const std::string& shown) -> std::optional<Score> {
+        const auto written = read (shown);
         // A number typed can also find a named value ("0 ms" -> "None").
         const auto got = want.hasNumber ? asNumber (written) : written;
         if (got.hasNumber != want.hasNumber || !hasWords (got, want))
-            continue;
+            return std::nullopt;
         const auto gotBase = base (got.unit);
         double error = 0.0;
         if (want.hasNumber)
@@ -277,45 +307,86 @@ std::optional<float> positionFor (std::string_view text, Describe&& describeAt, 
             if (!want.unit.empty())
             {
                 if (gotBase.unit != wantBase.unit)
-                    continue;
+                    return std::nullopt;
                 error = std::abs (want.number * wantBase.scale - got.number * gotBase.scale);
             }
             else
             {
-                // A bare number, in the unit shown; a named value only in that unit.
+                // A bare number matches the readout showing that number, in whichever of
+                // the shown unit's scales (ms or s, Hz or kHz) has it; a named value only
+                // in the shown unit.
                 if (!written.hasNumber && gotBase.unit != shownUnit)
-                    continue;
+                    return std::nullopt;
                 error = std::abs (want.number - got.number);
             }
         }
         const auto extraWords = got.words.size() > want.words.size() ? got.words.size() - want.words.size() : 0;
-        const Score score { error, written.hasNumber ? 1 : 0, extraWords, gotBase.unit == shownUnit ? 0 : 1,
-                            std::abs (static_cast<double> (position - current)) };
-        if (!best || score < *best)
+        return Score { error, written.hasNumber ? 1 : 0, extraWords, gotBase.unit == shownUnit ? 0 : 1,
+                       std::abs (static_cast<double> (position - current)) };
+    };
+
+    std::optional<Score> best;
+    float at = 0.0f;
+    std::string atText;
+    const auto consider = [&] (float position) {
+        auto shown = describeAt (position);
+        if (const auto s = score (position, shown); s && (!best || *s < *best))
         {
-            best = score;
-            bestIndex = i;
+            best = s;
+            at = position;
+            atText = std::move (shown);
         }
-    }
-    if (bestIndex < 0)
+    };
+
+    for (int i = 0; i < points; ++i)
+        consider (static_cast<float> (i) / static_cast<float> (points - 1));
+    if (!best)
         return std::nullopt;
 
-    // The middle of the span showing the same readout.
-    auto first = bestIndex, last = bestIndex;
-    const auto& text0 = shown[static_cast<std::size_t> (bestIndex)];
-    while (first > 0 && shown[static_cast<std::size_t> (first - 1)] == text0)
-        --first;
-    while (last < points - 1 && shown[static_cast<std::size_t> (last + 1)] == text0)
-        ++last;
+    // Narrower sweeps round the best position, 64 points across two steps of the last.
+    auto step = 1.0f / static_cast<float> (points - 1);
+    for (int level = 0; level < 4 && best->error > 0.0; ++level)
+    {
+        const auto centre = at;
+        for (int i = 0; i <= 64; ++i)
+            consider (std::clamp (centre - step + 2.0f * step * static_cast<float> (i) / 64.0f, 0.0f, 1.0f));
+        step /= 32.0f;
+    }
+
     // Already showing it (Enter on the text as it was): stay put.
-    if (text0 == currentText)
+    if (atText == currentText)
         return current;
-    // Ends stay ends, so "None" or "Off" sits fully at its end of the knob.
-    if (first == 0)
+
+    // The edges of the span showing that readout: step out until the readout changes, then
+    // bisect. Ends stay ends, so a readout at an end of the knob sits fully at that end.
+    const auto edge = [&] (float direction) {
+        auto inside = at;
+        auto gap = 1.0f / static_cast<float> (points - 1);
+        auto outside = at;
+        for (;;)
+        {
+            outside = std::clamp (inside + direction * gap, 0.0f, 1.0f);
+            if (describeAt (outside) != atText)
+                break;
+            inside = outside;
+            if (outside <= 0.0f || outside >= 1.0f)
+                return outside;
+            gap *= 2.0f;
+        }
+        for (int i = 0; i < 40 && std::abs (outside - inside) > 1.0e-7f; ++i)
+        {
+            const auto middle = 0.5f * (inside + outside);
+            (describeAt (middle) == atText ? inside : outside) = middle;
+        }
+        return inside;
+    };
+    const auto first = edge (-1.0f);
+    const auto last = edge (1.0f);
+    if (first <= 0.0f)
         return 0.0f;
-    if (last == points - 1)
+    if (last >= 1.0f)
         return 1.0f;
-    return static_cast<float> (first + last) * 0.5f / static_cast<float> (points - 1);
+    return 0.5f * (first + last);
 }
 }
 }

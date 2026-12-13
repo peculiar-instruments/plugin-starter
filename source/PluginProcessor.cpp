@@ -3,6 +3,7 @@
 #include "params/MidiMap.h"
 #include "params/TypedValue.h"
 #include <algorithm>
+#include <concepts>
 #include <locale>
 #include <sstream>
 
@@ -243,6 +244,7 @@ juce::var PluginProcessor::positionForText (const juce::String& id, const juce::
             for (const auto& [k, atomic] : values)
                 if (k == &entry)
                     return atomic == target ? moved : atomic->load (std::memory_order_relaxed);
+            jassertfalse;
             return 0.0f;
         };
         return describe (key, get);
