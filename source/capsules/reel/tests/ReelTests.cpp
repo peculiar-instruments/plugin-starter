@@ -616,7 +616,7 @@ TEST_CASE ("REEL wet lock and bypass", "[capsule][reel]")
 }
 
 //==============================================================================
-TEST_CASE ("REEL MIDI: a UC4 button press steps choices of any size, and B6 / B7 toggle", "[capsule][reel][midi]")
+TEST_CASE ("REEL MIDI: UC4 setup 17 presses step choices of any size, and B6 / B7 toggle", "[capsule][reel][midi]")
 {
     PluginProcessor processor;
     processor.prepareToPlay (rate, 64);
@@ -637,7 +637,7 @@ TEST_CASE ("REEL MIDI: a UC4 button press steps choices of any size, and B6 / B7
 
     for (const auto expected : { 1, 2, 3, 0, 1 })
     {
-        press (37);
+        press (23);
         CHECK (index ("pitch_quantize") == expected);
     }
     for (const auto expected : { 1, 0, 1 })
@@ -647,24 +647,24 @@ TEST_CASE ("REEL MIDI: a UC4 button press steps choices of any size, and B6 / B7
     }
     for (const auto expected : { 1, 2, 0 })
     {
-        press (34);
+        press (22);
         CHECK (index ("speed_snap") == expected);
     }
 
-    press (60);
+    press (75);
     CHECK (parameter (processor, "wet_lock").getValue() == Approx (1.0f).margin (0.0f));
-    press (61);
+    press (33);
     CHECK (parameter (processor, "focus_view").getValue() == Approx (1.0f).margin (0.0f));
-    press (60);
+    press (75);
     CHECK (parameter (processor, "wet_lock").getValue() == Approx (0.0f).margin (0.0f));
 
     // Tape Stop is on only while held.
     juce::MidiBuffer midi;
-    midi.addEvent (juce::MidiMessage::controllerEvent (16, 108, 127), 0);
+    midi.addEvent (juce::MidiMessage::controllerEvent (16, 105, 127), 0);
     processor.processBlock (audio, midi);
     CHECK (parameter (processor, "tape_stop").getValue() == Approx (1.0f).margin (0.0f));
     midi.clear();
-    midi.addEvent (juce::MidiMessage::controllerEvent (16, 108, 0), 0);
+    midi.addEvent (juce::MidiMessage::controllerEvent (16, 105, 0), 0);
     processor.processBlock (audio, midi);
     CHECK (parameter (processor, "tape_stop").getValue() == Approx (0.0f).margin (0.0f));
 }
