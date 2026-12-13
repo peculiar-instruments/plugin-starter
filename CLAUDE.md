@@ -64,7 +64,7 @@ For faster builds, add Ninja: `cmake -B Builds -G Ninja -DCMAKE_BUILD_TYPE=Debug
 
 On Linux everything builds and runs through the scripts in `scripts/` (docs/LINUX.md). Never call `podman` directly and never start a second container on the repo by hand; `scripts/run-in-container.sh` is the only way in.
 
-- While iterating: `scripts/quick-vst3.sh [tag]` (incremental VST3 plus the tests for one tag, default `[midi]`; `--no-tests` for the VST3 only), then `scripts/install.sh`. Never the full Debug suite while iterating.
+- While iterating: `scripts/quick-vst3.sh [tag]` (incremental VST3 plus the tests for one tag, default `[midi]`; `--no-tests` for the VST3 only), then `scripts/install.sh`, then restart Bitwig with `rs synth 'systemctl --user -M synth@ restart synth-host.service'`. Never the full Debug suite while iterating.
 - Test what changed, nothing more. v1-prototype work: `scripts/quick-vst3.sh` for what changed (`"[midi]"` or the relevant tag; audio/DSP changes: the relevant audio tests) plus Gareth's hardware test, then commit and push. Full suites run only on GitHub CI, for pull requests and pushes to `main` (`.github/workflows/build_and_test.yml`), never as a local wait; fix forward if CI finds anything. `scripts/full-test.sh` (Release tuning on, Release tuning off, Debug) is there only if Gareth asks for it.
   Known gap: CI is macOS only, with the default tuning setting; a Linux job comes later.
 - A package: `scripts/release.sh`.

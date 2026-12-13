@@ -12,7 +12,7 @@ Everything runs in the `time-looper-build` container (packaging/linux/Containerf
 | Script | What it does | When |
 |---|---|---|
 | `scripts/quick-vst3.sh [tag]` | Incremental Release VST3 and Tests in `build-linux`, without link-time optimisation, then only the tests for the tag (default `[midi]`); `--no-tests` builds the VST3 only. 30-40 s for a one-file change | Every change while iterating |
-| `scripts/install.sh` | Installs the VST3 from `build-linux` (the dev build) on the synth box and checks its sha256 matches; `BUILD=build-linux-release scripts/install.sh` installs the release build | After quick-vst3.sh |
+| `scripts/install.sh` | Installs the VST3 from `build-linux` (the dev build) on the synth box and checks its sha256 matches, then says to restart Bitwig with `rs synth 'systemctl --user -M synth@ restart synth-host.service'`; `BUILD=build-linux-release scripts/install.sh` installs the release build | After quick-vst3.sh |
 | `scripts/full-test.sh` | Every suite: Release tuning on (`build-linux`), Release tuning off (`build-linux-notuning`), Debug (`build-linux-debug`) | Only when asked: full suites run on GitHub CI after a push, never as a local wait (CLAUDE.md) |
 | `scripts/release.sh` | The .deb (Standalone and VST3) and the VST3 tarball, with link-time optimisation, in `build-linux-release` (or `build-linux-release-notuning` with `TIMELOOPER_TUNING=OFF`) | For a package |
 | `scripts/run-in-container.sh <command>` | Anything else in the container, e.g. `scripts/run-in-container.sh ./build-linux/Tests "[.write-controls-doc]"` | |

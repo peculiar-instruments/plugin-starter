@@ -12,4 +12,4 @@ if [[ ${#SUMS[@]} -ne 2 || "${SUMS[0]}" != "${SUMS[1]}" ]]; then
     exit 1
 fi
 echo "sha256 match"
-echo "In Bitwig: click Reload Plug-in (no restart needed)"
+echo "Restart Bitwig: rs synth 'systemctl --user -M synth@ restart synth-host.service'"
