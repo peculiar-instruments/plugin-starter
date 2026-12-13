@@ -77,3 +77,9 @@ as native functions `describeParameters` and `positionForText`. On the page,
 `plugin-text.js` (`pluginText(id)`) wraps the two calls, and `value-entry.js`
 (`createValueEntry`) is the typing box for any readout: double-click, Enter, Escape, invalid
 text marked. `rotary.js` uses it, and the example capsule hands its knobs `pluginText`.
+
+JUCE's slider and toggle states call their listeners only for values the plugin sends, and
+`WebParameterSync` doesn't send back a change the page made. `rotary.js` redraws itself
+after its own changes; a capsule's own controls wrap their states with `announceLocal`
+(`local-state.js`) so they can redraw from listeners alone. `value-entry.js`'s default setter
+calls the listeners itself.
