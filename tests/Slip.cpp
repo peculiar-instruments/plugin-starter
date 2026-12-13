@@ -222,16 +222,16 @@ TEST_CASE ("Slip direction: a rising sweep falls within each window on the rever
     }
 }
 
-// Fails today: the level swings about 5.4 dB as the two taps cross (they read different
-// parts of the input, so they partly cancel). Being judged by ear first (the slip-short
-// renders in Behaviour.cpp); no DSP change yet.
-TEST_CASE ("Slip Time: short Time is a steady shifted tone", "[slip][!mayfail]")
+// The level swings about 5.4 dB as the two taps cross (they read different parts of the
+// input, so they partly cancel). thegdyne listened (the slip-short renders in Behaviour.cpp)
+// and accepted it for v1 as steady and consistent; this bound keeps it from getting worse.
+TEST_CASE ("Slip Time: short Time is a steady shifted tone", "[slip]")
 {
     const auto run = runSlip (0.35f, modifyFor (7, true), 20000, 62500, sine440);
     const auto expected = 440.0 * std::exp2 (7.0 / 12.0);
     CHECK (std::abs (peakFrequency (run.out, tickRate, 100.0, 1500.0) - expected) <= 0.01 * expected);
 
-    // Steady: the level over 10 ms blocks stays within 3 dB of its mean.
+    // Steady: the level over 10 ms blocks swings no more than 6 dB (5.4 dB accepted for v1).
     constexpr std::size_t block = 625;
     double low = 1.0e9, high = -1.0e9;
     for (std::size_t at = 0; at + block <= run.out.size(); at += block)
@@ -241,7 +241,7 @@ TEST_CASE ("Slip Time: short Time is a steady shifted tone", "[slip][!mayfail]")
         high = std::max (high, db);
     }
     CAPTURE (low, high);
-    CHECK (high - low < 3.0);
+    CHECK (high - low <= 6.0);
 }
 
 TEST_CASE ("Slip Time: long Time replays the phrase about one window later (windowFor)", "[slip]")
