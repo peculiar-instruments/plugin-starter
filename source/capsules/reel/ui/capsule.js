@@ -1,111 +1,125 @@
-import { getSliderState, getToggleState } from "./index.js";
-import { createRotaryControl } from "./rotary.js";
+import { getNativeFunction, getSliderState, getToggleState } from "./index.js";
 
-// REEL's panel: a parameter-driven tape-machine canvas on the left (70 %) and a Faderfox UC4
-// dock on the right (30 %), laid out like the hardware: encoders E1-E4 (tape) and E5-E8
-// (grains) with their pushes, the 4-character display, faders F1-F8, buttons B1-B8 and the
-// crossfader F9. Every control carries data-param for MIDI learn (midi.js).
+// REEL's panel, ported from reel-uc4-prototype.html: a parameter-driven tape-machine canvas on
+// the left and a Faderfox UC4 dock on the right, laid out like the hardware: encoders E1-E4
+// (tape) and E5-E8 (grains) with their pushes, the 4-character display, faders F1-F8, green
+// buttons B1-B8 and the crossfader F9. Every control is a host parameter through the WebView
+// bridge and carries data-param for MIDI learn (midi.js). The CC under each control is its
+// default from midi-map.json (the plugin's midiState).
 //
-// The canvas: drag across it for Spray, up and down for Pitch; hold a reel for Tape Stop.
+// The canvas: drag across it for Spray, up and down for Pitch; hold a capstan for Tape Stop.
 // Focus View (B7) folds the dock into a rail and shows each change as a toast.
 
 const DESIGN_W = 720;
 const DESIGN_H = 560;
 
+// [id, tag, label, log]
 const ENCODERS = [
-  ["delay_time", "E1", "TIME"], ["tape_speed", "E2", "SPEED"], ["wow_flutter", "E3", "WOW/FL"], ["diffuse", "E4", "DIFFUSE"],
-  ["grain_pitch", "E5", "PITCH"], ["grain_size", "E6", "SIZE"], ["grain_density", "E7", "DENSITY"], ["grain_spray", "E8", "SPRAY"],
+  ["delay_time", "E1", "TIME", true], ["tape_speed", "E2", "SPEED", false], ["wow_flutter", "E3", "WOW/FLUT", false], ["diffuse", "E4", "DIFFUSE", false],
+  ["grain_pitch", "E5", "PITCH", false], ["grain_size", "E6", "GRN SIZE", true], ["grain_density", "E7", "DENSITY", true], ["grain_spray", "E8", "SPRAY", false],
 ];
-// Encoder pushes; P1 is unused in v1.
-const PUSHES = [null, ["speed_snap", "SNAP"], ["tape_stock", "STOCK"], ["stereo_width", "STEREO"],
-  ["pitch_quantize", "QUANT"], ["grain_window", "WINDOW"], ["grain_trigger", "TRIG"], ["grain_rev_prob", "REV P"]];
+// Encoder pushes P1-P8; P1 is unused in v1.
+const PUSHES = [null, ["speed_snap", "P2", "SNAP"], ["tape_stock", "P3", "STOCK"], ["stereo_width", "P4", "STEREO"],
+  ["pitch_quantize", "P5", "QUANTIZE"], ["grain_window", "P6", "WINDOW"], ["grain_trigger", "P7", "TRIGGER"], ["grain_rev_prob", "P8", "REV PROB"]];
 const FADERS = [
-  ["feedback", "FDBK"], ["grain_mix", "G MIX"], ["tape_drive", "DRIVE"], ["low_cut", "LO CUT"],
-  ["high_cut", "HI CUT"], ["age_dust", "AGE"], ["ducking", "DUCK"], ["output_gain", "OUT"],
+  ["feedback", "F1", "FDBK"], ["grain_mix", "F2", "GRAIN"], ["tape_drive", "F3", "DRIVE"], ["low_cut", "F4", "LO CUT"],
+  ["high_cut", "F5", "HI CUT"], ["age_dust", "F6", "AGE"], ["ducking", "F7", "DUCK"], ["output_gain", "F8", "OUT"],
 ];
-// [id, label, momentary]
+// [id, tag, label, momentary]
 const BUTTONS = [
-  ["freeze", "FREEZE", false], ["tape_stop", "STOP", true], ["reverse", "REV", false], ["splice", "SPLICE", true],
-  ["clear_buffer", "CLEAR", true], ["wet_lock", "LOCK", false], ["focus_view", "FOCUS", false], ["bypass", "BYPASS", false],
+  ["freeze", "B1", "FREEZE", false], ["tape_stop", "B2", "STOP", true], ["reverse", "B3", "REV", false], ["splice", "B4", "SPLICE", true],
+  ["clear_buffer", "B5", "CLEAR", true], ["wet_lock", "B6", "WET LK", false], ["focus_view", "B7", "FOCUS", false], ["bypass", "B8", "BYPASS", false],
 ];
 
 const STYLE = `
-:root { --design-w: ${DESIGN_W}px; --design-h: ${DESIGN_H}px; }
-html, body { background: #0d0f10; }
-.stage { padding: 0; display: block; }
+:root {
+  --design-w: ${DESIGN_W}px; --design-h: ${DESIGN_H}px;
+  --r-bg: #0c0d0f; --r-dock: #181a1f; --r-border: #2a2e36; --r-text: #e2e5ea; --r-muted: #7c8492;
+  --r-oxide: #d96b27; --r-cyan: #38d6e8; --r-green: #2ecc71;
+  --r-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+html, body { background: var(--r-bg); }
+.stage { padding: 0; display: block; color: var(--r-text); }
 #product { display: none; }
-#controls.reel { display: grid; grid-template-columns: 1fr 216px; height: 100%; gap: 0; align-items: stretch; justify-content: stretch; }
+#controls.reel { display: grid; grid-template-columns: 1fr 276px; height: 100%; gap: 0; align-items: stretch; justify-content: stretch; }
 #controls.reel.focus { grid-template-columns: 1fr 36px; }
-.reel-canvas-wrap { position: relative; overflow: hidden; background: radial-gradient(120% 90% at 50% 40%, #23201b, #0e0d0b); }
-.reel-canvas-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
-.reel-legend { position: absolute; left: 14px; bottom: 10px; font: 600 10px/1.4 var(--sans); letter-spacing: .14em; color: rgba(239,228,196,.45); pointer-events: none; }
-.reel-title { position: absolute; left: 14px; top: 10px; font: 700 18px/1 var(--sans); letter-spacing: .5em; color: #c9a352; pointer-events: none; }
-.reel-toast { position: absolute; right: 12px; top: 10px; padding: 4px 8px; border-radius: 3px; background: rgba(11,21,16,.85);
-  box-shadow: 0 0 0 1px rgba(201,163,82,.55); color: var(--trace); font: 600 12px/18px var(--sans); opacity: 0; transition: opacity .15s; pointer-events: none; }
-.reel-toast.show { opacity: 1; }
 
-.uc4 { position: relative; box-sizing: border-box; padding: 8px 8px 10px; display: grid; grid-template-rows: auto auto auto auto auto 1fr auto auto; gap: 5px;
-  background: linear-gradient(180deg, #2a2d31, #1b1d20); border-left: 1px solid #000; box-shadow: inset 1px 0 0 rgba(255,255,255,.06); }
-.focus .uc4 > :not(.uc4-rail) { display: none; }
+.reel-canvas-pane { position: relative; overflow: hidden; background: #090a0c; }
+.reel-canvas-pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.reel-hud { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; pointer-events: none; }
+.reel-brand { font: 700 12px/1 var(--r-mono); letter-spacing: .14em; color: var(--r-oxide); margin-right: 4px; }
+.reel-pill { background: rgba(20,22,26,.82); border: 1px solid #2b303a; border-radius: 3px; padding: 2px 5px; font: 9px/1.2 var(--r-mono); color: var(--r-muted); }
+.reel-pill.on { border-color: var(--r-oxide); color: #ffcca8; }
+.reel-pill.freeze { border-color: var(--r-cyan); color: var(--r-cyan); }
+.reel-hint { position: absolute; bottom: 10px; left: 12px; font: 10px/1 var(--r-mono); color: rgba(180,190,205,.55); pointer-events: none; }
+.reel-toast { position: absolute; bottom: 12px; right: 12px; background: rgba(16,18,22,.92); border: 1px solid var(--r-oxide); border-radius: 4px;
+  padding: 5px 9px; font: 12px/1.2 var(--r-mono); color: #ffdec7; opacity: 0; transform: translateY(6px); transition: opacity .15s, transform .15s; pointer-events: none; }
+.reel-toast.show { opacity: 1; transform: translateY(0); }
+
+.uc4 { box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 9px; min-height: 0;
+  background: var(--r-dock); border-left: 1px solid var(--r-border); font-family: var(--r-mono); }
 .uc4-rail { display: none; }
-.focus .uc4 { padding: 6px 4px; grid-template-rows: 1fr; }
-.focus .uc4-rail { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.uc4-rail .rail-name { writing-mode: vertical-rl; transform: rotate(180deg); font: 700 11px/1 var(--sans); letter-spacing: .4em; color: #c9a352; }
+.focus .uc4 { padding: 8px 4px; }
+.focus .uc4 > :not(.uc4-rail) { display: none; }
+.focus .uc4-rail { display: flex; flex-direction: column; align-items: center; gap: 10px; height: 100%; }
+.uc4-rail .rail-name { writing-mode: vertical-rl; margin: auto 0; font: 11px/1 var(--r-mono); letter-spacing: .2em; color: var(--r-muted); }
+.uc4-rail button { width: 26px; height: 22px; font: 8px/1 var(--r-mono); }
 
-.uc4-row { display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; }
-.uc4 .control { gap: 0; }
-.uc4 .dial { width: 34px; height: 34px; margin: 4px 2px 2px; }
-.uc4 .dial::after { inset: -5px; }
-.uc4 .control > label { font: 700 8px/11px var(--sans); letter-spacing: .08em; }
-.uc4 .rotary-value, .uc4 .rotary-entry { min-width: 46px; height: 13px; font: 600 9px/13px var(--sans); padding: 0 3px; }
+.uc4-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.enc { background: #13151a; border: 1px solid #252932; border-radius: 5px; padding: 4px 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.enc-tag { font-size: 8px; color: var(--r-muted); white-space: nowrap; }
+.enc-knob { width: 34px; height: 34px; border-radius: 50%; position: relative; cursor: ns-resize; touch-action: none;
+  background: radial-gradient(circle at 35% 30%, #3a3f4a, #17191e 72%); border: 2px solid #434956; }
+.enc-pointer { position: absolute; top: 3px; left: 50%; width: 2px; height: 11px; margin-left: -1px; border-radius: 1px; background: var(--r-oxide); transform-origin: 50% 14px; }
+.enc-name { font: 600 8px/1.1 var(--sans); letter-spacing: .04em; text-align: center; white-space: nowrap; }
+.enc-val { font-size: 8.5px; color: var(--r-cyan); white-space: nowrap; }
+.enc-push { width: 100%; background: #1d2028; border: 1px solid #303542; border-radius: 3px; color: #c7cdd8; font: 7.5px/1.4 var(--r-mono);
+  padding: 1px 2px; cursor: pointer; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.enc-push:hover { border-color: var(--r-oxide); }
+.enc-push:active { background: #382412; }
+.enc-push[disabled] { opacity: .35; cursor: default; }
 
-.uc4-push { margin-top: 2px; width: 44px; height: 14px; border-radius: 7px; border: 1px solid #000; background: #3a3e43; color: #c8ccd0;
-  font: 700 7px/12px var(--sans); letter-spacing: .04em; cursor: pointer; padding: 0; white-space: nowrap; overflow: hidden; }
-.uc4-push[disabled] { opacity: .25; cursor: default; }
-.uc4-push:active { background: #555a60; }
-.uc4-push-wrap { position: relative; display: grid; justify-items: center; }
-.uc4-push-wrap label { display: none; }
+.uc4-led { display: flex; align-items: center; justify-content: space-between; background: #101215; border: 1px solid #262a32; border-radius: 4px; padding: 3px 8px; }
+.uc4-led .sub { font-size: 8px; color: var(--r-muted); text-transform: uppercase; }
+.uc4-led .display { background: #1a0606; border: 1px solid #3d1212; border-radius: 3px; padding: 1px 8px; min-width: 62px; text-align: center;
+  font: 700 16px/1.2 var(--r-mono); letter-spacing: .2em; color: #ff2a2a; text-shadow: 0 0 8px rgba(255,42,42,.7); }
 
-.uc4-display { justify-self: center; padding: 3px 10px; border-radius: 3px; background: #120403; box-shadow: inset 0 0 0 1px #000, 0 1px 0 rgba(255,255,255,.06);
-  font: 700 20px/1 "DSEG7 Classic", ui-monospace, monospace; letter-spacing: .18em; color: #ff3b26; text-shadow: 0 0 6px rgba(255,59,38,.6); min-width: 76px; text-align: center; }
+.uc4-faders { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.fader { background: #13151a; border: 1px solid #242830; border-radius: 4px; padding: 4px 1px; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 0; }
+.fader-lbl { font: 600 7.5px/1.1 var(--sans); text-align: center; white-space: nowrap; }
+.fader-cc { font-size: 7px; color: var(--r-muted); }
+.fader-track { width: 8px; flex: 1; min-height: 0; background: #0a0b0d; border: 1px solid #2c313b; border-radius: 4px; position: relative; cursor: ns-resize; touch-action: none; margin-bottom: 5px; }
+.fader-fill { position: absolute; bottom: 0; left: 0; right: 0; background: var(--r-oxide); border-radius: 3px; pointer-events: none; }
+.fader-thumb { position: absolute; left: -6px; width: 18px; height: 9px; background: #d0d5df; border: 1px solid #111; border-radius: 2px; transform: translateY(50%); pointer-events: none; }
+.fader-val { font-size: 7px; color: var(--r-muted); white-space: nowrap; }
 
-.uc4-faders { display: grid; grid-template-columns: repeat(8, 1fr); justify-items: center; align-items: stretch; min-height: 0; }
-.uc4-fader { position: relative; display: grid; grid-template-rows: 1fr auto; justify-items: center; height: 100%; min-height: 0; }
-.uc4-fader .track { position: relative; width: 6px; border-radius: 3px; background: #050505; box-shadow: inset 0 0 0 1px #000; cursor: ns-resize; touch-action: none; height: 100%; }
-.uc4-fader .cap { position: absolute; left: 50%; width: 20px; height: 12px; margin-left: -10px; margin-top: -6px; border-radius: 2px;
-  background: linear-gradient(180deg, #4a4e53, #24272a); box-shadow: 0 1px 2px #000; pointer-events: none; }
-.uc4-fader .cap::after { content: ""; position: absolute; left: 2px; right: 2px; top: 5px; height: 2px; background: #e8e8e8; }
-.uc4-fader label { font: 700 7px/10px var(--sans); color: var(--cream-dim); letter-spacing: .02em; white-space: nowrap; }
-.uc4-fader .readout { position: absolute; top: -2px; left: 50%; transform: translateX(-50%); white-space: nowrap; z-index: 2; padding: 0 3px; border-radius: 2px;
-  background: var(--glass); color: var(--trace); font: 600 8px/12px var(--sans); opacity: 0; pointer-events: none; }
-.uc4-fader:hover .readout, .uc4-fader[data-live="true"] .readout { opacity: 1; }
+.uc4-buttons { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.uc4-btn { background: #17231c; border: 1px solid #2a4736; border-radius: 4px; color: #88b89b; font: 7px/1.2 var(--r-mono); padding: 4px 1px;
+  cursor: pointer; text-align: center; white-space: pre; overflow: hidden; }
+.uc4-btn[data-on="true"] { background: #1f5c39; border-color: var(--r-green); color: #eafff2; box-shadow: 0 0 8px rgba(46,204,113,.35); }
 
-.uc4-buttons { display: grid; grid-template-columns: repeat(8, 1fr); justify-items: center; }
-.uc4-button { position: relative; display: grid; justify-items: center; gap: 2px; }
-.uc4-button .led { width: 6px; height: 6px; border-radius: 50%; background: #0f2a10; box-shadow: inset 0 0 0 1px #000; }
-.uc4-button[data-on="true"] .led { background: #4dff58; box-shadow: 0 0 6px #4dff58; }
-.uc4-button button { width: 20px; height: 20px; border-radius: 50%; border: 1px solid #000; background: radial-gradient(circle at 40% 35%, #4b4f55, #1e2023); cursor: pointer; padding: 0; }
-.uc4-button button:active { background: #5a5f66; }
-.uc4-button label { font: 700 6px/8px var(--sans); color: var(--cream-dim); letter-spacing: .02em; }
-
-.uc4-xfade { display: grid; justify-items: center; gap: 2px; }
-.uc4-xfade .track { position: relative; width: 150px; height: 6px; border-radius: 3px; background: #050505; box-shadow: inset 0 0 0 1px #000; cursor: ew-resize; touch-action: none; }
-.uc4-xfade .cap { position: absolute; top: 50%; width: 12px; height: 20px; margin-top: -10px; margin-left: -6px; border-radius: 2px;
-  background: linear-gradient(90deg, #4a4e53, #24272a); box-shadow: 0 1px 2px #000; pointer-events: none; }
-.uc4-xfade .cap::after { content: ""; position: absolute; top: 2px; bottom: 2px; left: 5px; width: 2px; background: #e8e8e8; }
-.uc4-xfade[data-locked="true"] .track { cursor: not-allowed; opacity: .55; }
-.uc4-xfade label { font: 700 7px/10px var(--sans); color: var(--cream-dim); letter-spacing: .08em; }
+.uc4-xfade { background: #13151a; border: 1px solid #252932; border-radius: 5px; padding: 5px 9px 8px; display: flex; flex-direction: column; gap: 5px; }
+.uc4-xfade .head { display: flex; justify-content: space-between; font-size: 9px; }
+.uc4-xfade .head .cc { color: var(--r-muted); }
+.uc4-xfade .track { height: 10px; background: #0a0b0d; border: 1px solid #2e333e; border-radius: 6px; position: relative; cursor: ew-resize; touch-action: none; }
+.uc4-xfade .fill { position: absolute; top: 0; bottom: 0; left: 0; background: var(--r-oxide); border-radius: 5px; pointer-events: none; }
+.uc4-xfade .thumb { position: absolute; top: -4px; width: 14px; height: 16px; background: #d9dee8; border: 1px solid #111; border-radius: 3px; transform: translateX(-50%); pointer-events: none; }
+.uc4-xfade[data-locked="true"] .track { cursor: not-allowed; opacity: .5; }
 `;
 
 const clamp01 = v => Math.max(0, Math.min(1, v));
 
-function readout(state, labels) {
-  const n = state.getNormalisedValue();
-  if (labels && labels.length > 1) return labels[Math.round(n * (labels.length - 1))];
+function formatValue(state, labels) {
+  if (labels && labels.length > 1) return labels[Math.round(state.getNormalisedValue() * (labels.length - 1))] ?? "";
   const v = state.getScaledValue();
-  const unit = state.properties.label ?? "";
-  const digits = Math.abs(v) >= 100 ? 0 : 1;
-  return `${v.toFixed(digits)} ${unit}`.trim();
+  const unit = state.properties?.label ?? "";
+  if (unit === "Hz") return v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}Hz`;
+  if (unit === "x") return `${v.toFixed(2)}x`;
+  if (unit === "st") return `${v > 0 ? "+" : ""}${Math.round(v)}st`;
+  if (unit === "dB") return `${v > 0 ? "+" : ""}${v.toFixed(1)}dB`;
+  if (unit === "ms") return v >= 1000 ? `${(v / 1000).toFixed(2)}s` : `${Math.round(v)}ms`;
+  if (unit === "grains/s") return `${Math.round(v)}/s`;
+  return `${Math.round(v)}${unit}`;
 }
 
 function setNormalised(state, value) {
@@ -114,411 +128,499 @@ function setNormalised(state, value) {
   state.sliderDragEnded();
 }
 
-// A vertical (or horizontal) fader bound to a float parameter: drag, Shift for fine,
-// double-click resets to the default.
-function createFader(id, short, defaultNormalised, horizontal, locked = () => false) {
-  const state = getSliderState(id);
-  const root = document.createElement("div");
-  root.className = horizontal ? "uc4-xfade" : "uc4-fader";
-  root.dataset.param = id;
-  const track = document.createElement("div");
-  track.className = "track";
-  const cap = document.createElement("div");
-  cap.className = "cap";
-  const value = document.createElement("span");
-  value.className = "readout";
-  const name = document.createElement("label");
-  name.textContent = short;
-  track.append(cap);
-  root.append(track, name);
-  if (!horizontal) root.append(value);
-
-  const render = () => {
-    const n = state.getNormalisedValue();
-    if (horizontal) cap.style.left = `${n * 100}%`;
-    else cap.style.top = `${(1 - n) * 100}%`;
-    value.textContent = readout(state);
-    root.dataset.locked = locked() ? "true" : "false";
-  };
-
+// Drag a float parameter along one axis; Shift for fine. Returns nothing; calls onDown first.
+function dragParameter(element, state, { axis, absolute = false, locked = () => false }) {
   let drag = null;
-  track.addEventListener("pointerdown", event => {
+  const fromPointer = event => {
+    const box = element.getBoundingClientRect();
+    return axis === "x" ? (event.clientX - box.left) / box.width : 1 - (event.clientY - box.top) / box.height;
+  };
+  element.addEventListener("pointerdown", event => {
     if (event.button !== 0 || event.ctrlKey || locked()) return;
-    track.setPointerCapture(event.pointerId);
-    drag = { start: horizontal ? event.clientX : event.clientY, from: state.getNormalisedValue() };
+    event.preventDefault();
+    element.setPointerCapture(event.pointerId);
+    drag = { x: event.clientX, y: event.clientY, from: state.getNormalisedValue() };
     state.sliderDragStarted();
+    if (absolute) state.setNormalisedValue(clamp01(fromPointer(event)));
   });
-  track.addEventListener("pointermove", event => {
+  element.addEventListener("pointermove", event => {
     if (!drag) return;
-    const box = track.getBoundingClientRect();
-    const span = horizontal ? box.width : box.height;
-    const delta = (horizontal ? event.clientX - drag.start : drag.start - event.clientY) / span;
-    state.setNormalisedValue(clamp01(drag.from + delta / (event.shiftKey ? 10 : 1)));
+    if (absolute && !event.shiftKey) { state.setNormalisedValue(clamp01(fromPointer(event))); return; }
+    const box = element.getBoundingClientRect();
+    const span = axis === "x" ? box.width : axis === "y" ? box.height : 150 * box.height / element.offsetHeight;
+    const delta = axis === "x" ? event.clientX - drag.x : drag.y - event.clientY;
+    state.setNormalisedValue(clamp01(drag.from + delta / span / (event.shiftKey ? 8 : 1)));
   });
   for (const type of ["pointerup", "pointercancel"])
-    track.addEventListener(type, () => {
+    element.addEventListener(type, () => {
       if (!drag) return;
       drag = null;
       state.sliderDragEnded();
     });
-  track.addEventListener("dblclick", () => { if (!locked()) setNormalised(state, defaultNormalised); });
+}
 
+function createEncoder([id, tag, label], state, defaultNormalised, cc) {
+  const cell = document.createElement("div");
+  cell.className = "enc";
+  cell.dataset.param = id;
+  const tagEl = document.createElement("div");
+  tagEl.className = "enc-tag";
+  tagEl.textContent = cc ? `${tag} ${cc.replace(" ", "")}` : tag;
+  const knob = document.createElement("div");
+  knob.className = "enc-knob";
+  const pointer = document.createElement("div");
+  pointer.className = "enc-pointer";
+  knob.append(pointer);
+  const name = document.createElement("div");
+  name.className = "enc-name";
+  name.textContent = label;
+  const value = document.createElement("div");
+  value.className = "enc-val";
+  cell.append(tagEl, knob, name, value);
+
+  dragParameter(knob, state, { axis: "knob" });
+  knob.addEventListener("dblclick", () => setNormalised(state, defaultNormalised));
+  const render = () => {
+    pointer.style.transform = `rotate(${-135 + state.getNormalisedValue() * 270}deg)`;
+    value.textContent = formatValue(state);
+  };
   state.valueChangedEvent.addListener(render);
   state.propertiesChangedEvent.addListener(render);
-  root.refresh = render;
   render();
-  return root;
+  return cell;
 }
 
 // An encoder push: steps its choice on each click, like the UC4 push.
-function createPush(entry, labels) {
-  const wrap = document.createElement("div");
-  wrap.className = "uc4-push-wrap";
+function createPush(entry, state, labels, cc) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "uc4-push";
+  button.className = "enc-push";
   if (!entry) {
     button.disabled = true;
-    button.textContent = "P1";
-    wrap.append(button);
-    return wrap;
+    button.textContent = "P1 -";
+    return button;
   }
-  const [id, short] = entry;
-  const state = getSliderState(id);
-  const name = document.createElement("label");
-  name.textContent = short;
-  wrap.dataset.param = id;
+  const [id, tag] = entry;
+  button.dataset.param = id;
+  button.title = cc ? `${tag} ${cc}` : tag;
   const count = Math.max(2, labels.length);
-  const render = () => {
-    const index = Math.round(state.getNormalisedValue() * (count - 1));
-    button.textContent = `${short} ${labels[index] ?? ""}`;
-  };
+  const current = () => Math.round(state.getNormalisedValue() * (count - 1));
+  const render = () => { button.textContent = `${tag}: ${labels[current()] ?? ""}`; };
   button.addEventListener("click", event => {
     if (event.ctrlKey) return;
-    const index = Math.round(state.getNormalisedValue() * (count - 1));
-    setNormalised(state, ((index + 1) % count) / (count - 1));
+    setNormalised(state, ((current() + 1) % count) / (count - 1));
   });
   state.valueChangedEvent.addListener(render);
-  wrap.append(name, button);
   render();
-  return wrap;
+  return button;
 }
 
-// A UC4 green button with its LED: latched ones flip on click, momentary ones are on while held.
-function createButton([id, short, momentary]) {
-  const state = getToggleState(id);
-  const root = document.createElement("div");
-  root.className = "uc4-button";
-  root.dataset.param = id;
-  const led = document.createElement("span");
-  led.className = "led";
+function createFader([id, tag, label], state, defaultNormalised, cc) {
+  const col = document.createElement("div");
+  col.className = "fader";
+  col.dataset.param = id;
+  const name = document.createElement("div");
+  name.className = "fader-lbl";
+  name.textContent = label;
+  const ccEl = document.createElement("div");
+  ccEl.className = "fader-cc";
+  ccEl.textContent = cc ? cc.replace("CC ", "") : tag;
+  const track = document.createElement("div");
+  track.className = "fader-track";
+  const fill = document.createElement("div");
+  fill.className = "fader-fill";
+  const thumb = document.createElement("div");
+  thumb.className = "fader-thumb";
+  track.append(fill, thumb);
+  const value = document.createElement("div");
+  value.className = "fader-val";
+  col.append(name, ccEl, track, value);
+
+  dragParameter(track, state, { axis: "y", absolute: true });
+  track.addEventListener("dblclick", () => setNormalised(state, defaultNormalised));
+  const render = () => {
+    const pct = state.getNormalisedValue() * 100;
+    fill.style.height = `${pct}%`;
+    thumb.style.bottom = `${pct}%`;
+    value.textContent = formatValue(state);
+  };
+  state.valueChangedEvent.addListener(render);
+  state.propertiesChangedEvent.addListener(render);
+  render();
+  return col;
+}
+
+function createCrossfader(state, defaultNormalised, cc, locked) {
+  const box = document.createElement("div");
+  box.className = "uc4-xfade";
+  box.dataset.param = "dry_wet";
+  box.innerHTML = `<div class="head"><span>F9 DRY / WET <span class="cc"></span></span><span class="val"></span></div>
+    <div class="track"><div class="fill"></div><div class="thumb"></div></div>`;
+  box.querySelector(".cc").textContent = cc ?? "";
+  const track = box.querySelector(".track"), fill = box.querySelector(".fill"), thumb = box.querySelector(".thumb"), val = box.querySelector(".val");
+  dragParameter(track, state, { axis: "x", absolute: true, locked });
+  track.addEventListener("dblclick", () => { if (!locked()) setNormalised(state, defaultNormalised); });
+  const render = () => {
+    const pct = state.getNormalisedValue() * 100;
+    fill.style.width = `${pct}%`;
+    thumb.style.left = `${pct}%`;
+    val.textContent = formatValue(state);
+    box.dataset.locked = locked() ? "true" : "false";
+  };
+  state.valueChangedEvent.addListener(render);
+  box.refresh = render;
+  render();
+  return box;
+}
+
+// A UC4 green button: latched ones flip on click, momentary ones are on while held.
+function createButton([id, tag, label, momentary], state) {
   const button = document.createElement("button");
   button.type = "button";
-  button.setAttribute("aria-label", short);
-  const name = document.createElement("label");
-  name.textContent = short;
-  root.append(led, button, name);
-
-  const render = () => { root.dataset.on = state.getValue() ? "true" : "false"; };
+  button.className = "uc4-btn";
+  button.dataset.param = id;
+  button.textContent = `${tag}\n${label}`;
+  const render = () => { button.dataset.on = state.getValue() ? "true" : "false"; };
   if (momentary) {
     button.addEventListener("pointerdown", event => {
       if (event.button !== 0 || event.ctrlKey) return;
       button.setPointerCapture(event.pointerId);
       state.setValue(true);
-      render();
     });
     for (const type of ["pointerup", "pointercancel"])
-      button.addEventListener(type, () => { if (state.getValue()) { state.setValue(false); render(); } });
+      button.addEventListener(type, () => { if (state.getValue()) state.setValue(false); });
   } else {
     button.addEventListener("click", event => {
       if (event.ctrlKey) return;
       state.setValue(!state.getValue());
-      render();
     });
   }
   state.valueChangedEvent.addListener(render);
   render();
-  return root;
+  return button;
 }
 
-// The machine: two reels turning at Speed x Snap (backwards on Reverse, still on Freeze,
-// winding down on Tape Stop), the tape ribbon through the heads, and the grain cloud.
-function createMachine(wrap, states, labels, toast) {
-  const canvas = document.createElement("canvas");
-  wrap.append(canvas);
+// The machine, from the prototype's draw loop: capstans turning at Speed x Snap (backwards on
+// Reverse, winding down on Freeze or Tape Stop), feedback arcs, the oxide ribbon with Wow /
+// Flutter and Drive glow, Age dust, the grain cloud, and Splice / Clear flashes.
+function createMachine(pane, canvas, states, labels, toast) {
   const ctx = canvas.getContext("2d");
-  const value = id => states[id]?.getScaledValue?.() ?? 0;
-  const index = id => Math.round((states[id]?.getNormalisedValue?.() ?? 0) * ((labels[id]?.length ?? 2) - 1));
-  const on = id => !!states[id]?.getValue?.();
+  const value = id => states[id].getScaledValue();
+  const norm = id => states[id].getNormalisedValue();
+  const index = id => Math.round(norm(id) * ((labels[id]?.length ?? 2) - 1));
+  const on = id => !!states[id].getValue();
 
-  let angle = 0, motion = 1, last = performance.now();
-  const particles = [];
-  let seed = 1;
-  const random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-
-  const reels = () => {
-    const w = canvas.width, h = canvas.height;
-    const r = Math.min(w * 0.17, h * 0.2);
-    return [{ x: w * 0.27, y: h * 0.42, r }, { x: w * 0.73, y: h * 0.42, r }];
-  };
-
-  function drawReel({ x, y, r }, turn, hub) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = "#3b2415";
-    ctx.beginPath(); ctx.arc(0, 0, r * hub, 0, Math.PI * 2); ctx.fill();
-    ctx.rotate(turn);
-    ctx.strokeStyle = "#b9bcc0"; ctx.lineWidth = r * 0.05;
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
-    for (let k = 0; k < 3; ++k) {
-      ctx.rotate((Math.PI * 2) / 3);
-      ctx.fillStyle = "#1a1c1e";
-      ctx.beginPath(); ctx.ellipse(0, -r * 0.55, r * 0.16, r * 0.26, 0, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.fillStyle = "#d9dcdf";
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.12, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-
-  function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    const w = canvas.width, h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
-
-    const snaps = [1, 0.5, 2];
-    const target = on("bypass") || on("freeze") ? 0 : on("tape_stop") ? 0 : value("tape_speed") * snaps[index("speed_snap")];
-    motion += (target - motion) * Math.min(1, dt * (on("tape_stop") ? 3 : 6));
-    angle += motion * dt * 2.4 * (on("reverse") ? -1 : 1);
-
-    const [a, b] = reels();
-    const fb = value("feedback") / 110;
-    drawReel(a, angle, 0.55 + 0.35 * fb);
-    drawReel(b, angle * 1.1, 0.9 - 0.35 * fb);
-
-    // Tape ribbon past the heads.
-    const headY = h * 0.78;
-    const stock = index("tape_stock");
-    ctx.strokeStyle = ["#6b3a1d", "#7a4b22", "#55402e"][stock] ?? "#6b3a1d";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(a.x - a.r * 0.7, a.y + a.r * 0.7);
-    ctx.lineTo(w * 0.22, headY);
-    ctx.lineTo(w * 0.78, headY);
-    ctx.lineTo(b.x + b.r * 0.7, b.y + b.r * 0.7);
-    ctx.stroke();
-    // Heads: erase, record, play; the play head moves with Time.
-    const time = Math.log(value("delay_time") / 20) / Math.log(200);
-    const heads = [w * 0.34, w * 0.42, w * (0.48 + 0.24 * clamp01(time))];
-    heads.forEach((x, k) => {
-      ctx.fillStyle = k === 2 ? "#c9a352" : "#8c9196";
-      ctx.fillRect(x - 9, headY + 2, 18, 16);
-    });
-
-    // Wow / flutter wobble on the ribbon, Age as dust.
-    const wow = value("wow_flutter") / 100, age = value("age_dust") / 100;
-    if (wow > 0) {
-      ctx.strokeStyle = `rgba(239,228,196,${0.15 * wow})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let x = w * 0.22; x <= w * 0.78; x += 4)
-        ctx.lineTo(x, headY - 6 + Math.sin(x * 0.05 + now * 0.004) * 3 * wow);
-      ctx.stroke();
-    }
-    for (let k = 0; k < age * 60; ++k) {
-      ctx.fillStyle = "rgba(239,228,196,.25)";
-      ctx.fillRect(random() * w, random() * h, 1.2, 1.2);
-    }
-
-    // Grain cloud: spawn at Density (or a pulse in Transient-Spawn), spread by Spray, height by Pitch.
-    const cloudX = w * 0.5, cloudY = h * 0.15 + (1 - (value("grain_pitch") + 24) / 48) * h * 0.25;
-    const spray = value("grain_spray") / 500, size = value("grain_size") / 800;
-    const mix = value("grain_mix") / 100;
-    const rate = index("grain_trigger") === 0 ? value("grain_density") : 0;
-    let budget = rate * dt * (on("freeze") ? 0.5 : 1);
-    while (budget > 0 && particles.length < 160) {
-      if (random() < budget) {
-        const reversed = random() < index("grain_rev_prob") * 0.5;
-        particles.push({ x: cloudX + (random() - 0.5) * w * (0.08 + 0.6 * spray), y: cloudY + (random() - 0.5) * 30,
-          life: 0, span: 0.15 + size * 1.6, dir: reversed ? -1 : 1 });
-      }
-      budget -= 1;
-    }
-    for (let k = particles.length - 1; k >= 0; --k) {
-      const p = particles[k];
-      p.life += dt;
-      p.x += p.dir * 30 * dt;
-      const t = p.life / p.span;
-      if (t >= 1) { particles.splice(k, 1); continue; }
-      const alpha = Math.sin(Math.PI * t) * (0.25 + 0.75 * mix);
-      ctx.fillStyle = p.dir < 0 ? `rgba(159,216,255,${alpha})` : `rgba(255,207,122,${alpha})`;
-      ctx.beginPath(); ctx.arc(p.x, p.y, 2 + 6 * size, 0, Math.PI * 2); ctx.fill();
-    }
-
-    if (on("freeze")) {
-      ctx.fillStyle = "rgba(159,216,255,.08)";
-      ctx.fillRect(0, 0, w, h);
-    }
-    requestAnimationFrame(frame);
-  }
+  let width = 1, height = 1;
+  let reelAngle = 0, speedActual = 1, grainBudget = 0, last = performance.now();
+  let spliceFlash = 0, clearFlash = 0, capstanHeld = false;
+  let capL = { x: 0, y: 0, r: 1 }, capR = { x: 0, y: 0, r: 1 };
+  const grains = [];
 
   const resize = () => {
-    const box = wrap.getBoundingClientRect();
-    const scale = window.devicePixelRatio || 1;
-    canvas.width = Math.max(1, Math.round(wrap.clientWidth * scale));
-    canvas.height = Math.max(1, Math.round(wrap.clientHeight * scale));
-    return box;
+    width = Math.max(1, pane.clientWidth);
+    height = Math.max(1, pane.clientHeight);
+    const box = pane.getBoundingClientRect();
+    const scale = (box.width / width) * (window.devicePixelRatio || 1);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
   };
-  new ResizeObserver(resize).observe(wrap);
+  new ResizeObserver(resize).observe(pane);
+  window.addEventListener("resize", resize);
   resize();
 
-  // Gestures: horizontal drag = Spray, vertical drag = Pitch, hold a reel = Tape Stop.
+  const spawn = count => {
+    const pitch = value("grain_pitch"), spray = value("grain_spray"), size = norm("grain_size");
+    const revProb = index("grain_rev_prob") * 0.5;
+    for (let i = 0; i < count; i++) {
+      const reversed = Math.random() < revProb;
+      grains.push({
+        x: width * 0.5 + (Math.random() - 0.5) * (80 + spray * 0.65),
+        y: height * 0.54 + (Math.random() - 0.5) * 18,
+        vx: (reversed ? -1 : 1) * (0.5 + Math.random() * 1.4),
+        vy: -0.35 - (pitch / 24) * 1.4 + (Math.random() - 0.5) * 0.4,
+        life: 1, decay: 0.006 + (1 - size) * 0.015, size: 2.5 + size * 9, pitch,
+      });
+    }
+    if (grains.length > 160) grains.splice(0, grains.length - 160);
+  };
+
+  states.splice.valueChangedEvent.addListener(() => { if (on("splice")) { spliceFlash = 1; spawn(6); } });
+  states.clear_buffer.valueChangedEvent.addListener(() => { if (on("clear_buffer")) { clearFlash = 1; grains.length = 0; } });
+
+  function draw(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const w = width, h = height;
+    ctx.clearRect(0, 0, w, h);
+
+    const bypass = on("bypass"), freeze = on("freeze"), stop = on("tape_stop") || capstanHeld, rev = on("reverse");
+    const speed = value("tape_speed") * [1, 0.5, 2][index("speed_snap")];
+    const wow = value("wow_flutter") / 100, feedback = value("feedback") / 110, drive = value("tape_drive") / 24, age = value("age_dust") / 100;
+
+    const target = freeze || stop ? 0 : rev ? -speed : speed;
+    speedActual += (target - speedActual) * Math.min(1, dt * (target === 0 ? 3.5 : 5.5));
+    reelAngle += speedActual * dt * 2.4;
+
+    const r = Math.min(w * 0.12, h * 0.15);
+    capL = { x: w * 0.25, y: h * 0.48, r };
+    capR = { x: w * 0.75, y: h * 0.48, r };
+
+    if (feedback > 0.05 && !bypass) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(217,107,39,${(feedback * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 1.2;
+      for (let i = 1; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(capL.x, capL.y);
+        ctx.quadraticCurveTo(w * 0.5, capL.y - r * (1.2 + i * 0.45), capR.x, capR.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    const ribY = capL.y + r * 0.85;
+    ctx.save();
+    ctx.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const t = i / 48;
+      const x = capL.x + (capR.x - capL.x) * t;
+      const y = ribY + Math.sin(now * 0.005 + t * 9) * wow * 14 * Math.sin(t * Math.PI);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = bypass ? "#3b404a" : freeze ? "#38d6e8" : "#d96b27";
+    ctx.lineWidth = 3 + drive * 3;
+    ctx.shadowColor = freeze ? "rgba(56,214,232,0.5)" : `rgba(217,107,39,${0.25 + drive * 0.55})`;
+    ctx.shadowBlur = 10 + drive * 16;
+    ctx.stroke();
+    ctx.restore();
+
+    if (freeze) {
+      ctx.strokeStyle = "#38d6e8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(w * 0.5 - 55, ribY - 18, 110, 36);
+    }
+
+    for (const c of [capL, capR]) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.beginPath();
+      ctx.arc(0, 0, c.r, 0, Math.PI * 2);
+      ctx.fillStyle = "#15181e";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = stop ? "#e74c3c" : "#3a404d";
+      ctx.stroke();
+      ctx.rotate(reelAngle);
+      for (let s = 0; s < 3; s++) {
+        ctx.rotate((Math.PI * 2) / 3);
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(c.r - 10, 0);
+        ctx.strokeStyle = "#626b7a";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fillStyle = "#d96b27";
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (age > 0.05 && !bypass) {
+      ctx.fillStyle = "rgba(235,210,180,0.35)";
+      for (let i = 0; i < Math.floor(age * 16); i++)
+        ctx.fillRect(capL.x + Math.random() * (capR.x - capL.x), ribY + (Math.random() - 0.5) * 16, 2, 2);
+    }
+
+    if (!bypass && index("grain_trigger") === 0) {
+      grainBudget += value("grain_density") * dt;
+      while (grainBudget >= 1) { spawn(1); grainBudget -= 1; }
+    }
+    const mix = 0.25 + 0.75 * value("grain_mix") / 100;
+    for (let i = grains.length - 1; i >= 0; i--) {
+      const g = grains[i];
+      g.x += g.vx; g.y += g.vy; g.life -= g.decay;
+      if (g.life <= 0) { grains.splice(i, 1); continue; }
+      ctx.fillStyle = `${g.pitch >= 0 ? "rgba(56,214,232," : "rgba(230,100,50,"}${(g.life * mix).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, g.size * g.life, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (spliceFlash > 0) {
+      ctx.fillStyle = `rgba(255,200,120,${spliceFlash * 0.25})`;
+      ctx.fillRect(0, 0, w, h);
+      spliceFlash = Math.max(0, spliceFlash - dt * 4);
+    }
+    if (clearFlash > 0) {
+      ctx.fillStyle = `rgba(56,214,232,${clearFlash * 0.2})`;
+      ctx.fillRect(0, 0, w, h);
+      clearFlash = Math.max(0, clearFlash - dt * 4);
+    }
+    requestAnimationFrame(draw);
+  }
+
+  // Gestures: horizontal drag = Spray, vertical drag = Pitch, hold a capstan = Tape Stop.
   let drag = null;
   canvas.addEventListener("pointerdown", event => {
     if (event.button !== 0 || event.ctrlKey) return;
     canvas.setPointerCapture(event.pointerId);
     const box = canvas.getBoundingClientRect();
-    const sx = canvas.width / box.width, sy = canvas.height / box.height;
-    const x = (event.clientX - box.left) * sx, y = (event.clientY - box.top) * sy;
-    if (reels().some(r => Math.hypot(x - r.x, y - r.y) < r.r)) {
-      drag = { reel: true };
+    const x = (event.clientX - box.left) * width / box.width, y = (event.clientY - box.top) * height / box.height;
+    if ([capL, capR].some(c => Math.hypot(x - c.x, y - c.y) < c.r)) {
+      drag = { capstan: true };
+      capstanHeld = true;
       states.tape_stop.setValue(true);
-      toast("TAPE STOP");
+      toast("CAPSTAN BRAKE");
       return;
     }
-    drag = { x: event.clientX, y: event.clientY, spray: states.grain_spray.getNormalisedValue(), pitch: states.grain_pitch.getNormalisedValue() };
+    drag = { x: event.clientX, y: event.clientY, spray: norm("grain_spray"), pitch: norm("grain_pitch"), w: box.width, h: box.height };
     states.grain_spray.sliderDragStarted();
     states.grain_pitch.sliderDragStarted();
   });
   canvas.addEventListener("pointermove", event => {
-    if (!drag || drag.reel) return;
-    const box = canvas.getBoundingClientRect();
-    const fine = event.shiftKey ? 0.1 : 1;
-    states.grain_spray.setNormalisedValue(clamp01(drag.spray + fine * (event.clientX - drag.x) / box.width));
-    states.grain_pitch.setNormalisedValue(clamp01(drag.pitch + fine * (drag.y - event.clientY) / box.height));
+    if (!drag || drag.capstan) return;
+    const fine = event.shiftKey ? 0.15 : 1;
+    states.grain_spray.setNormalisedValue(clamp01(drag.spray + fine * (event.clientX - drag.x) / drag.w));
+    states.grain_pitch.setNormalisedValue(clamp01(drag.pitch + fine * (drag.y - event.clientY) / drag.h));
   });
   for (const type of ["pointerup", "pointercancel"])
     canvas.addEventListener(type, () => {
       if (!drag) return;
-      if (drag.reel) states.tape_stop.setValue(false);
-      else {
-        states.grain_spray.sliderDragEnded();
-        states.grain_pitch.sliderDragEnded();
-      }
+      if (drag.capstan) { capstanHeld = false; states.tape_stop.setValue(false); }
+      else { states.grain_spray.sliderDragEnded(); states.grain_pitch.sliderDragEnded(); }
       drag = null;
     });
 
-  requestAnimationFrame(frame);
+  requestAnimationFrame(draw);
 }
 
 export function build(panel, data) {
   const style = document.createElement("style");
   style.textContent = STYLE;
   document.head.append(style);
-  document.documentElement.style.setProperty("--design-w", `${DESIGN_W}px`);
-  document.documentElement.style.setProperty("--design-h", `${DESIGN_H}px`);
-  document.body.style.setProperty("--design-w", `${DESIGN_W}px`);
-  document.body.style.setProperty("--design-h", `${DESIGN_H}px`);
+  for (const el of [document.documentElement, document.body]) {
+    el.style.setProperty("--design-w", `${DESIGN_W}px`);
+    el.style.setProperty("--design-h", `${DESIGN_H}px`);
+  }
+  window.dispatchEvent(new Event("resize"));
   panel.classList.add("reel");
 
   const meta = {};
   for (const p of data.rotaryParameters ?? []) meta[p.id] = p;
   const labels = Object.fromEntries(Object.entries(meta).map(([id, p]) => [id, p.valueLabels ?? []]));
+  const defaultOf = id => meta[id]?.defaultNormalised ?? 0;
   const states = {};
   for (const id of Object.keys(meta)) states[id] = getSliderState(id);
   for (const [id] of BUTTONS) states[id] = getToggleState(id);
 
-  // Canvas.
-  const wrap = document.createElement("div");
-  wrap.className = "reel-canvas-wrap";
-  const title = document.createElement("div");
-  title.className = "reel-title";
-  title.textContent = "REEL";
-  const legend = document.createElement("div");
-  legend.className = "reel-legend";
-  legend.textContent = "DRAG ↔ SPRAY  ·  DRAG ↕ PITCH  ·  HOLD A REEL: TAPE STOP";
+  // Canvas pane.
+  const pane = document.createElement("div");
+  pane.className = "reel-canvas-pane";
+  const canvas = document.createElement("canvas");
+  const hud = document.createElement("div");
+  hud.className = "reel-hud";
+  const hint = document.createElement("div");
+  hint.className = "reel-hint";
+  hint.textContent = "Drag X: Spray | Drag Y: Pitch | Hold Capstan: Brake";
   const toastBox = document.createElement("div");
   toastBox.className = "reel-toast";
-  wrap.append(title, legend, toastBox);
+  pane.append(canvas, hud, hint, toastBox);
   let toastTimer = 0;
   const toast = text => {
     toastBox.textContent = text;
     toastBox.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastBox.classList.remove("show"), 1500);
+    toastTimer = setTimeout(() => toastBox.classList.remove("show"), 1400);
   };
+  const choice = id => labels[id]?.[Math.round(states[id].getNormalisedValue() * ((labels[id]?.length ?? 2) - 1))] ?? "";
+  const pills = () => {
+    const items = [
+      ["STOCK: " + choice("tape_stock"), ""], ["STEREO: " + choice("stereo_width"), ""],
+      ["FREEZE", states.freeze.getValue() ? "freeze" : ""], ["REV", states.reverse.getValue() ? "on" : ""],
+      ["LOCK", states.wet_lock.getValue() ? "on" : ""], ["BYPASS", states.bypass.getValue() ? "on" : ""],
+    ];
+    hud.replaceChildren(Object.assign(document.createElement("span"), { className: "reel-brand", textContent: "REEL" }),
+      ...items.map(([text, cls]) => Object.assign(document.createElement("span"), { className: `reel-pill ${cls}`, textContent: text })));
+  };
+  for (const id of ["tape_stock", "stereo_width", "freeze", "reverse", "wet_lock", "bypass"]) states[id].valueChangedEvent.addListener(pills);
+  pills();
 
-  // Dock.
-  const dock = document.createElement("div");
+  // UC4 dock.
+  const dock = document.createElement("aside");
   dock.className = "uc4";
-  const encoderRow = (from) => {
-    const row = document.createElement("div");
-    row.className = "uc4-row";
-    for (const [id, , short] of ENCODERS.slice(from, from + 4)) {
-      const p = meta[id];
-      const control = createRotaryControl(id, states[id], p?.defaultNormalised ?? 0, p?.valueLabels ?? []);
-      control.dataset.param = id;
-      const label = control.querySelector("label");
-      const shorten = () => { label.textContent = short; };
-      states[id].propertiesChangedEvent.addListener(shorten);
-      states[id].valueChangedEvent.addListener(shorten);
-      shorten();
-      row.append(control);
-    }
-    return row;
-  };
-  const pushRow = (from) => {
-    const row = document.createElement("div");
-    row.className = "uc4-row";
-    for (const entry of PUSHES.slice(from, from + 4)) row.append(createPush(entry, entry ? labels[entry[0]] : []));
-    return row;
-  };
-  const display = document.createElement("div");
-  display.className = "uc4-display";
-  display.textContent = "rEEL";
-
+  const encoderRows = [document.createElement("div"), document.createElement("div")];
+  encoderRows.forEach(row => { row.className = "uc4-row"; });
+  const pushes = [];
+  const led = document.createElement("div");
+  led.className = "uc4-led";
+  led.innerHTML = `<span class="sub">Tape E1-E4</span><span class="display">rEEL</span><span class="sub">Grain E5-E8</span>`;
+  const display = led.querySelector(".display");
   const faders = document.createElement("div");
   faders.className = "uc4-faders";
-  for (const [id, short] of FADERS) faders.append(createFader(id, short, meta[id]?.defaultNormalised ?? 0, false));
-
   const buttons = document.createElement("div");
   buttons.className = "uc4-buttons";
-  for (const entry of BUTTONS) buttons.append(createButton(entry));
-
   const locked = () => !!states.wet_lock.getValue();
-  const xfade = createFader("dry_wet", "DRY / WET", meta.dry_wet?.defaultNormalised ?? 0.5, true, locked);
-  states.wet_lock.valueChangedEvent.addListener(() => xfade.refresh());
-
   const rail = document.createElement("div");
   rail.className = "uc4-rail";
-  const railName = document.createElement("span");
-  railName.className = "rail-name";
-  railName.textContent = "rEEL UC4";
-  const railButton = createButton(BUTTONS[6]);
-  rail.append(railButton, railName);
 
-  dock.append(encoderRow(0), pushRow(0), display, encoderRow(4), pushRow(4), faders, buttons, xfade, rail);
+  // Built once the default CCs are known, so each control shows the CC the UC4 sends it.
+  const fill = ccs => {
+    ENCODERS.forEach((entry, i) => {
+      const [id] = entry;
+      const cell = createEncoder(entry, states[id], defaultOf(id), ccs[id]);
+      const pushEntry = PUSHES[i];
+      const push = createPush(pushEntry, pushEntry ? states[pushEntry[0]] : null, pushEntry ? labels[pushEntry[0]] : [], pushEntry ? ccs[pushEntry[0]] : "");
+      cell.append(push);
+      pushes.push(push);
+      encoderRows[i < 4 ? 0 : 1].append(cell);
+    });
+    for (const entry of FADERS) faders.append(createFader(entry, states[entry[0]], defaultOf(entry[0]), ccs[entry[0]]));
+    for (const entry of BUTTONS) {
+      const b = createButton(entry, states[entry[0]]);
+      b.title = ccs[entry[0]] ?? "";
+      buttons.append(b);
+    }
+    const xfade = createCrossfader(states.dry_wet, defaultOf("dry_wet"), ccs.dry_wet, locked);
+    states.wet_lock.valueChangedEvent.addListener(() => xfade.refresh());
+    const railName = document.createElement("span");
+    railName.className = "rail-name";
+    railName.textContent = "UC4 DOCK";
+    rail.append(createButton(BUTTONS[6], states.focus_view), railName);
+    dock.append(encoderRows[0], led, encoderRows[1], faders, buttons, xfade, rail);
+  };
+  panel.append(pane, dock);
 
-  panel.append(wrap, dock);
+  const readState = getNativeFunction("midiState");
+  Promise.resolve(readState()).then(s => fill(s?.defaults ?? {}), () => fill({}));
 
   // Focus View folds the dock into the rail.
-  const focus = () => panel.classList.toggle("focus", !!states.focus_view.getValue());
+  const focus = () => {
+    panel.classList.toggle("focus", !!states.focus_view.getValue());
+    window.dispatchEvent(new Event("resize"));
+  };
   states.focus_view.valueChangedEvent.addListener(focus);
   focus();
 
-  // Every change shows on the display and, in Focus View, as a toast.
-  const names = Object.fromEntries([...ENCODERS.map(([id, , s]) => [id, s]), ...PUSHES.filter(Boolean),
-    ...FADERS, ["dry_wet", "DRY/WET"], ...BUTTONS.map(([id, s]) => [id, s])]);
+  // Every change shows on the 4-character display and, in Focus View, as a toast.
+  const names = Object.fromEntries([
+    ...ENCODERS.map(([id, tag, label]) => [id, `${tag} ${label}`]),
+    ...PUSHES.filter(Boolean).map(([id, tag, label]) => [id, `${tag} ${label}`]),
+    ...FADERS.map(([id, tag, label]) => [id, `${tag} ${label}`]), ["dry_wet", "F9 DRY/WET"],
+    ...BUTTONS.map(([id, tag, label]) => [id, `${tag} ${label}`]),
+  ]);
   let displayTimer = 0;
   const announce = id => {
     const state = states[id];
-    const text = state.getValue && !state.getScaledValue ? (state.getValue() ? "ON" : "OFF") : readout(state, labels[id]);
-    display.textContent = text.replace(/\s.*$/, "").slice(0, 4);
+    const text = meta[id] ? formatValue(state, labels[id]) : state.getValue() ? "ON" : "OFF";
+    display.textContent = text.replace(/[^0-9A-Za-z.+-]/g, "").slice(0, 4) || "rEEL";
     clearTimeout(displayTimer);
     displayTimer = setTimeout(() => { display.textContent = "rEEL"; }, 1200);
-    if (states.focus_view.getValue()) toast(`${names[id] ?? id}  ${text}`);
+    if (states.focus_view.getValue()) toast(`${names[id] ?? id}: ${text}`);
   };
   for (const id of Object.keys(states)) states[id].valueChangedEvent.addListener(() => announce(id));
 
-  createMachine(wrap, states, labels, toast);
+  createMachine(pane, canvas, states, labels, toast);
 }
