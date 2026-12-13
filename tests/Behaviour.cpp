@@ -196,11 +196,11 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
     const auto is = [] (const char* id, const auto& p) { return std::string_view (id) == p.id; };
     const auto loopControl = [&] (const char* id) {
         return is (id, param::loopLength) || is (id, param::routing) || is (id, param::loopMode) || is (id, param::loopModify)
-            || is (id, param::loopFade) || std::string_view (id) == "proto_tune_fade_floor" || is (id, param::levelBalance)
+            || is (id, param::loopFade) || std::string_view (id) == "fade_floor" || is (id, param::levelBalance)
             || is (id, param::directLoop) || is (id, param::loopHalf);
     };
     // Fade and its prototype tuning floor only act while overdubbing.
-    const auto needsOverdub = [&] (const char* id) { return is (id, param::loopFade) || std::string_view (id) == "proto_tune_fade_floor"; };
+    const auto needsOverdub = [&] (const char* id) { return is (id, param::loopFade) || std::string_view (id) == "fade_floor"; };
     std::vector<Entry> entries;
     entries.push_back ({ params::outputGain.id, { params::outputGain.minimum, -30.0f, params::outputGain.maximum } });
     entries.push_back ({ params::inputTrim.id, { params::inputTrim.minimum, -6.0f, params::inputTrim.maximum } });
@@ -208,11 +208,11 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
     {
         // The prototype Fade floor's bottom half all but erases the loop each pass, so only
         // its two ends are told apart; its exact effect is tested in Overdub.cpp.
-        if (std::string_view (p->id) == "proto_tune_fade_floor")
+        if (std::string_view (p->id) == "fade_floor")
             entries.push_back ({ p->id, { p->minimum, p->maximum }, true, 1.0f, true });
         // Reverb Hi Cut (Tail) only moves the highs, and Pre-delay has nothing to shorten on the
         // Pedal type (no gap of its own): told apart at their two ends.
-        else if (std::string_view (p->id) == "proto_tune_rv_high_cut" || std::string_view (p->id) == "proto_tune_rv_predelay")
+        else if (std::string_view (p->id) == "reverb_high_cut" || std::string_view (p->id) == "reverb_predelay")
             entries.push_back ({ p->id, { p->minimum, p->maximum }, loopControl (p->id), 1.0f, needsOverdub (p->id) });
         else
             entries.push_back ({ p->id, { p->minimum, 0.5f * (p->minimum + p->maximum), p->maximum }, loopControl (p->id), 1.0f, needsOverdub (p->id) });
@@ -292,7 +292,7 @@ TEST_CASE ("Every exposed parameter audibly changes the output at min, mid and m
                                    set (p, param::loopMode.id, entry.loopMode);
                                    if (entry.overdub)
                                        set (p, param::loopOverdub.id, 1.0f);
-                                   if (std::string_view (entry.id) == "proto_tune_fade_floor")
+                                   if (std::string_view (entry.id) == "fade_floor")
                                        set (p, param::loopFade.id, 0.0f);   // the floor is the bottom of Fade
                                    if (entry.extra)
                                        entry.extra (p);

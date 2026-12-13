@@ -57,8 +57,8 @@ TEST_CASE ("UI sync: a burst of 1000 changes sends nothing until the frame, then
     WebParameterSync sync ([&] { ++page.frames; });
     linkAll (sync, processor, page);
 
-    auto& time = parameter (processor, "proto_wet_time");
-    auto& mix = parameter (processor, "proto_mix");
+    auto& time = parameter (processor, "wet_time");
+    auto& mix = parameter (processor, "mix");
     for (int i = 0; i < 1000; ++i)
     {
         time.setValueNotifyingHost (static_cast<float> (i % 128) / 127.0f);
@@ -67,10 +67,10 @@ TEST_CASE ("UI sync: a burst of 1000 changes sends nothing until the frame, then
     CHECK (page.total() == 0);   // never from the parameter callback
 
     CHECK (sync.sendFrame() == 2);
-    CHECK (page.count["proto_wet_time"] == 1);
-    CHECK (page.count["proto_mix"] == 1);
-    CHECK (page.last["proto_wet_time"] == Catch::Approx (time.convertFrom0to1 (static_cast<float> (999 % 128) / 127.0f)));
-    CHECK (page.last["proto_mix"] == Catch::Approx (mix.convertFrom0to1 (static_cast<float> ((999 * 7) % 128) / 127.0f)));
+    CHECK (page.count["wet_time"] == 1);
+    CHECK (page.count["mix"] == 1);
+    CHECK (page.last["wet_time"] == Catch::Approx (time.convertFrom0to1 (static_cast<float> (999 % 128) / 127.0f)));
+    CHECK (page.last["mix"] == Catch::Approx (mix.convertFrom0to1 (static_cast<float> ((999 * 7) % 128) / 127.0f)));
     CHECK (page.frames == 1);
 
     // Nothing changed: nothing sent, no frame.
@@ -85,7 +85,7 @@ TEST_CASE ("UI sync: the next frame waits until the page has handled the last, o
     Page page;
     WebParameterSync sync ([&] { ++page.frames; });
     linkAll (sync, processor, page);
-    auto& time = parameter (processor, "proto_wet_time");
+    auto& time = parameter (processor, "wet_time");
 
     time.setValueNotifyingHost (0.1f);
     REQUIRE (sync.sendFrame() == 1);
@@ -97,8 +97,8 @@ TEST_CASE ("UI sync: the next frame waits until the page has handled the last, o
     CHECK (sync.sendFrame() == 0);
     sync.frameHandled();   // sends now if a frame's time has passed, else at the next tick
     sync.sendFrame();
-    CHECK (page.count["proto_wet_time"] == 2);
-    CHECK (page.last["proto_wet_time"] == Catch::Approx (time.convertFrom0to1 (0.99f)));
+    CHECK (page.count["wet_time"] == 2);
+    CHECK (page.last["wet_time"] == Catch::Approx (time.convertFrom0to1 (0.99f)));
     REQUIRE (sync.waitingForPage());
 
     // A page that never answers (hidden, reloading) still gets the next frame after a second.
@@ -114,14 +114,14 @@ TEST_CASE ("UI sync: when the page answers late, the waiting frame goes with the
     Page page;
     WebParameterSync sync ([&] { ++page.frames; });
     linkAll (sync, processor, page);
-    auto& time = parameter (processor, "proto_wet_time");
+    auto& time = parameter (processor, "wet_time");
 
     time.setValueNotifyingHost (0.1f);
     REQUIRE (sync.sendFrame() == 1);
     time.setValueNotifyingHost (0.2f);
     juce::Thread::sleep (static_cast<int> (WebParameterSync::frameMs) + 10);
     sync.frameHandled();   // no tick needed
-    CHECK (page.count["proto_wet_time"] == 2);
+    CHECK (page.count["wet_time"] == 2);
     CHECK (page.frames == 2);
 }
 
@@ -131,7 +131,7 @@ TEST_CASE ("UI sync: changes from another thread are noted on the message thread
     Page page;
     WebParameterSync sync ([&] { ++page.frames; });
     linkAll (sync, processor, page);
-    auto& time = parameter (processor, "proto_wet_time");
+    auto& time = parameter (processor, "wet_time");
 
     std::thread other ([&] {
         for (int i = 0; i <= 1000; ++i)
@@ -142,7 +142,7 @@ TEST_CASE ("UI sync: changes from another thread are noted on the message thread
     juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
     CHECK (page.total() == 0);   // still only noted
     CHECK (sync.sendFrame() == 1);
-    CHECK (page.last["proto_wet_time"] == Catch::Approx (time.convertFrom0to1 (1.0f)));
+    CHECK (page.last["wet_time"] == Catch::Approx (time.convertFrom0to1 (1.0f)));
 }
 
 TEST_CASE ("UI sync: a move made on the page is not sent back to it", "[ui][sync]")
@@ -154,11 +154,11 @@ TEST_CASE ("UI sync: a move made on the page is not sent back to it", "[ui][sync
     std::size_t index = 0;
     for (auto* p : processor.getParameters())
     {
-        if (dynamic_cast<juce::RangedAudioParameter*> (p)->getParameterID() == "proto_wet_time")
+        if (dynamic_cast<juce::RangedAudioParameter*> (p)->getParameterID() == "wet_time")
             break;
         ++index;
     }
-    auto& time = parameter (processor, "proto_wet_time");
+    auto& time = parameter (processor, "wet_time");
 
     sync.beginGesture (index);
     sync.setFromPage (index, time.convertFrom0to1 (0.25f));
@@ -182,11 +182,11 @@ TEST_CASE ("UI sync: clicking the selected Loop Mode, then MIDI moving it away a
     std::size_t index = 0;
     for (auto* p : processor.getParameters())
     {
-        if (dynamic_cast<juce::RangedAudioParameter*> (p)->getParameterID() == "proto_loop_mode")
+        if (dynamic_cast<juce::RangedAudioParameter*> (p)->getParameterID() == "loop_mode")
             break;
         ++index;
     }
-    auto& mode = parameter (processor, "proto_loop_mode");
+    auto& mode = parameter (processor, "loop_mode");
     const auto selected = mode.convertFrom0to1 (mode.getValue());
 
     const auto cc = [&] (int value) {   // CC23, the pedal's Loop Mode switch: 0-1 / 2 / >2
@@ -203,11 +203,11 @@ TEST_CASE ("UI sync: clicking the selected Loop Mode, then MIDI moving it away a
     const auto away = mode.getValue() < 0.5f ? 127 : 0;
     cc (away);
     CHECK (sync.sendFrame() == 1);
-    REQUIRE_FALSE (juce::approximatelyEqual (page.last["proto_loop_mode"], selected));
+    REQUIRE_FALSE (juce::approximatelyEqual (page.last["loop_mode"], selected));
     cc (mode.convertTo0to1 (selected) < 0.25f ? 0 : mode.convertTo0to1 (selected) < 0.75f ? 2 : 127);
     REQUIRE (mode.convertFrom0to1 (mode.getValue()) == Catch::Approx (selected));
     sync.sendFrame();
-    CHECK (page.last["proto_loop_mode"] == Catch::Approx (selected));
+    CHECK (page.last["loop_mode"] == Catch::Approx (selected));
 }
 
 TEST_CASE ("UI sync: a MIDI flood moving every mapped control sends each at most once a frame", "[ui][sync][midi]")

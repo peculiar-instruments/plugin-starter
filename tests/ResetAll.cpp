@@ -34,7 +34,7 @@ void moveEverything (PluginProcessor& processor)
     for (auto* p : processor.getParameters())
     {
         auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
-        if (ranged->getParameterID() == timelooper::param::resetAll.id || ranged->getParameterID() == "proto_tune_rv_reset")
+        if (ranged->getParameterID() == timelooper::param::resetAll.id || ranged->getParameterID() == "reverb_reset")
             continue;
         const auto d = ranged->getDefaultValue();
         const auto isSwitch = dynamic_cast<juce::AudioParameterBool*> (p) != nullptr;
@@ -58,7 +58,7 @@ void play (PluginProcessor& processor, double seconds, juce::MidiBuffer midi = {
 juce::MidiBuffer cc (int value)
 {
     juce::MidiBuffer midi;
-    midi.addEvent (juce::MidiMessage::controllerEvent (16, timelooper::midimap::find ("proto_reset_all")->cc, value), 0);
+    midi.addEvent (juce::MidiMessage::controllerEvent (16, timelooper::midimap::find ("reset_all")->cc, value), 0);
     return midi;
 }
 
@@ -83,12 +83,12 @@ TEST_CASE ("Reset All held for a second: every parameter back to its default; Ou
         CAPTURE (viaMidi);
         PluginProcessor processor;
         processor.prepareToPlay (sampleRate, blockSize);
-        processor.midiLearn ("proto_wet_time");
+        processor.midiLearn ("wet_time");
         juce::MidiBuffer teach;
         teach.addEvent (juce::MidiMessage::controllerEvent (3, 40, 10), 0);
         play (processor, 0.01, teach);
         processor.applyMidi();
-        REQUIRE (processor.midiState()["mappings"]["proto_wet_time"].size() == 1);
+        REQUIRE (processor.midiState()["mappings"]["wet_time"].size() == 1);
 
         moveEverything (processor);
         const Snapshot before (processor);
@@ -112,7 +112,7 @@ TEST_CASE ("Reset All held for a second: every parameter back to its default; Ou
             else
                 CHECK (p.getValue() == Catch::Approx (p.getDefaultValue()));
         }
-        CHECK (processor.midiState()["mappings"]["proto_wet_time"].size() == 1);
+        CHECK (processor.midiState()["mappings"]["wet_time"].size() == 1);
         if (viaMidi)
             play (processor, 0.1, cc (0));   // the release does nothing more
     }
@@ -129,7 +129,7 @@ TEST_CASE ("Reset All: a short tap or hold does nothing, from the page or from M
     // MIDI: a tap (press and release in one block), then a 0.8 s hold.
     {
         juce::MidiBuffer tap;
-        const auto number = timelooper::midimap::find ("proto_reset_all")->cc;
+        const auto number = timelooper::midimap::find ("reset_all")->cc;
         tap.addEvent (juce::MidiMessage::controllerEvent (16, number, 127), 0);
         tap.addEvent (juce::MidiMessage::controllerEvent (16, number, 0), 10);
         play (processor, 0.5, tap);

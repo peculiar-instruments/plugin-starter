@@ -52,7 +52,7 @@ std::vector<ModeRow> modesFor (const juce::String& id)
 bool followsClock (const juce::String& id)
 {
     return id == param::wetTime.id || id == param::loopLength.id || id == param::tone.id
-           || (id.startsWith ("proto_tune_rv_") && id != "proto_tune_rv_diffusion");
+           || (id.startsWith ("reverb_") && id != "reverb_diffusion" && id != "reverb_algo");
 }
 
 const char* kind (juce::RangedAudioParameter& parameter)
@@ -108,7 +108,7 @@ std::string controlsDoc()
         const auto defaultText = type == "Knob" ? plain (parameter.convertFrom0to1 (parameter.getDefaultValue())) + " " + parameter.getLabel()
                                                 : parameter.getText (parameter.getDefaultValue(), 32);
         out << "| " << parameter.getName (64) << " | `" << id << "` | " << type << " | " << range << " | " << defaultText.trim() << " | "
-            << (id.startsWith ("proto_tune_") ? "Listening build" : "All") << " |\n";
+            << (id == "fade_floor" || id.startsWith ("reverb_") ? "Listening build" : "All") << " |\n";
     }
 
     out << "\n## Readouts across each knob\n\nThe knob at 0, 25, 50, 75 and 100% of its travel.\n\n"

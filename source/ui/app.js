@@ -16,32 +16,32 @@ for (const type of ["webkitmouseforcewillbegin", "webkitmouseforcedown"])
 
 // Which panel each control sits in. Anything unknown lands in the Clock column.
 const panels = {
-  proto_wet_mode: "wet", proto_wet_time: "wet", proto_wet_modify: "wet", proto_wet_on: "wet", proto_wet_freeze: "wet",
-  proto_loop_mode: "loop", proto_loop_on: "loop", proto_loop_overdub: "loop", proto_loop_fade: "loop", proto_loop_no_dub: "loop", proto_loop_length: "loop", proto_loop_modify: "loop",
-  proto_routing: "wet",
-  proto_clock: "clock", proto_mix: "clock", output_gain: "clock",
+  wet_mode: "wet", wet_time: "wet", wet_modify: "wet", wet_on: "wet", wet_freeze: "wet",
+  loop_mode: "loop", loop_on: "loop", loop_overdub: "loop", loop_fade: "loop", loop_no_dub: "loop", loop_length: "loop", loop_modify: "loop",
+  routing: "wet",
+  clock: "clock-panel", mix: "clock-panel", output_gain: "clock-panel",
   // The pedal's hidden options and dip switches.
-  input_trim: "options", proto_tone: "options", proto_level_balance: "options", proto_direct_loop: "options",
-  proto_spread: "options", proto_stereo_width: "options", proto_spread_solo: "options",
-  proto_ramp_speed: "ramping", proto_ramp_shape: "ramping", proto_ramp_clock: "ramping", proto_ramp_mix: "ramping", proto_ramp_sweep_top: "ramping",
-  proto_trails: "options", proto_dry_kill: "options", proto_loop_half: "options", proto_smooth: "options", proto_reset_all: "options",
-  proto_tune_fade_floor: "tuning",
+  input_trim: "options", tone: "options", level_balance: "options", direct_loop: "options",
+  spread: "options", stereo_width: "options", spread_solo: "options",
+  ramp_speed: "ramping", ramp_shape: "ramping", ramp_clock: "ramping", ramp_mix: "ramping", ramp_sweep_top: "ramping",
+  trails: "options", dry_kill: "options", loop_half: "options", smooth: "options", reset_all: "options",
+  fade_floor: "tuning",
   // Listening build (issue #34): the reverb slot's picker, type and voicing, under Wet.
-  proto_tune_reverb: "reverb-lab", proto_tune_rv_type: "reverb-lab", proto_tune_rv_size: "reverb-lab", proto_tune_rv_decay: "reverb-lab",
-  proto_tune_rv_predelay: "reverb-lab", proto_tune_rv_high_cut: "reverb-lab", proto_tune_rv_diffusion: "reverb-lab",
+  reverb_algo: "reverb-lab", reverb_type: "reverb-lab", reverb_size: "reverb-lab", reverb_decay: "reverb-lab",
+  reverb_predelay: "reverb-lab", reverb_high_cut: "reverb-lab", reverb_diffusion: "reverb-lab",
 };
 
 // data-param lets the stylesheet size or position one control (the big Clock knob)
 // without the markup naming any parameter.
 const place = (id, element) => {
   element.dataset.param = id;
-  document.querySelector(`#${panels[id] ?? "clock"} .controls`).append(element);
+  document.querySelector(`#${panels[id] ?? "clock-panel"} .controls`).append(element);
 };
 
 // On/off buttons stack in one column at the end of their panel, like a row of footswitches,
 // so adding one (Overdub, No Dub) never pushes the panel wider.
 const placeButton = (id, element) => {
-  const controls = document.querySelector(`#${panels[id] ?? "clock"} .controls`);
+  const controls = document.querySelector(`#${panels[id] ?? "clock-panel"} .controls`);
   element.dataset.param = id;
   let column = controls.querySelector(".buttons");
   if (!column) {
@@ -56,17 +56,17 @@ const placeButton = (id, element) => {
 // describes them in real units ("375 ms", "Fwd +7 st", "Tape 1x"). They refresh when a
 // control they depend on moves.
 const positionForText = getNativeFunction("positionForText");
-const described = ["proto_clock", "proto_wet_time", "proto_wet_modify", "proto_loop_length", "proto_loop_modify", "proto_loop_fade", "proto_tune_fade_floor",
-  "proto_tone", "proto_level_balance", "proto_direct_loop", "proto_ramp_speed", "proto_ramp_shape",
-  "proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_high_cut", "proto_tune_rv_diffusion"];
-const dependsOn = ["proto_clock", "proto_wet_mode", "proto_wet_time", "proto_loop_mode", "proto_tune_fade_floor", "proto_tune_reverb", "proto_tune_rv_type",
-  "proto_tune_rv_size", "proto_tune_rv_decay"].filter(id =>
+const described = ["clock", "wet_time", "wet_modify", "loop_length", "loop_modify", "loop_fade", "fade_floor",
+  "tone", "level_balance", "direct_loop", "ramp_speed", "ramp_shape",
+  "reverb_size", "reverb_decay", "reverb_predelay", "reverb_high_cut", "reverb_diffusion"];
+const dependsOn = ["clock", "wet_mode", "wet_time", "loop_mode", "fade_floor", "reverb_algo", "reverb_type",
+  "reverb_size", "reverb_decay"].filter(id =>
   (window.__JUCE__.initialisationData.rotaryParameters ?? []).some(p => p.id === id));
 const describedControls = [];
 
 const data = window.__JUCE__.initialisationData;
 const toggleIds = data.toggleParameters ?? [];
-const selectorIds = ["proto_tune_reverb", "proto_tune_rv_type"];
+const selectorIds = ["reverb_algo", "reverb_type"];
 const rotaries = new Map();   // id -> { control, defaultNormalised }
 for (const { id, defaultNormalised, valueLabels, smoothWith } of data.rotaryParameters ?? []) {
   const labels = valueLabels ?? [];
@@ -111,14 +111,14 @@ for (const id of dependsOn) {
     refreshDescribed();
   };
 }
-const momentary = ["proto_loop_overdub"];
+const momentary = ["loop_overdub"];
 // Reset Knobs is drawn as the Reverb panel's Reset button and Reset All as a hold button in
 // Options (both below), not as footswitches.
-for (const id of (data.toggleParameters ?? []).filter(id => id !== "proto_tune_rv_reset" && id !== "proto_reset_all"))
+for (const id of (data.toggleParameters ?? []).filter(id => id !== "reverb_reset" && id !== "reset_all"))
   placeButton(id, createToggleControl(id, getToggleState(id), { momentary: momentary.includes(id) }));
 
 // Half Loop halves the Length readout; Smooth changes how Clock reads and moves.
-for (const id of ["proto_loop_half", "proto_smooth"].filter(id => toggleIds.includes(id))) {
+for (const id of ["loop_half", "smooth"].filter(id => toggleIds.includes(id))) {
   const state = getToggleState(id);
   state.valueChangedEvent.addListener(refreshDescribed);
   const setValue = state.setValue.bind(state);
@@ -127,10 +127,10 @@ for (const id of ["proto_loop_half", "proto_smooth"].filter(id => toggleIds.incl
 
 // Overdub only records while the loop plays; on with the loop off, it shows as armed.
 {
-  const overdub = getToggleState("proto_loop_overdub");
-  const loop = getToggleState("proto_loop_on");
+  const overdub = getToggleState("loop_overdub");
+  const loop = getToggleState("loop_on");
   const showArmed = () => {
-    const button = document.getElementById("proto_loop_overdub");
+    const button = document.getElementById("loop_overdub");
     if (button) button.dataset.armed = overdub.getValue() && !loop.getValue() ? "true" : "false";
   };
   overdub.valueChangedEvent.addListener(showArmed);
@@ -174,14 +174,14 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
 {
   const tuning = document.querySelector("#tuning .controls");
   const functions = data.__juce__functions ?? [];
-  if (tuning && rotaries.has("proto_tune_rv_size") && functions.includes("reverbPresetList")) {
+  if (tuning && rotaries.has("reverb_size") && functions.includes("reverbPresetList")) {
     const labelOf = id => {
       const labels = (data.rotaryParameters ?? []).find(p => p.id === id)?.valueLabels ?? [];
       return labels[Math.round(getSliderState(id).getNormalisedValue() * Math.max(1, labels.length - 1))] ?? "";
     };
     setUpReverbPresets(tuning, {
-      reverbLabel: () => labelOf("proto_tune_reverb"),
-      typeLabel: () => labelOf("proto_tune_rv_type"),
+      reverbLabel: () => labelOf("reverb_algo"),
+      typeLabel: () => labelOf("reverb_type"),
       afterLoad: () => refreshDescribed(),
     });
   }
@@ -199,7 +199,7 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
 
 // Hi Cut (Tail) works inside the reverb's loop, not on its output: say so on hover.
 {
-  const highCut = document.querySelector('[data-param="proto_tune_rv_high_cut"]');
+  const highCut = document.querySelector('[data-param="reverb_high_cut"]');
   if (highCut) highCut.title = "Highs above this frequency fade faster in the tail. Clockwise: brighter.";
 }
 
@@ -209,12 +209,12 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
 // Right-click it for MIDI Learn, like any control.
 {
   const panel = document.querySelector("#reverb-lab .controls");
-  if (panel && toggleIds.includes("proto_tune_rv_reset")) {
-    const state = getToggleState("proto_tune_rv_reset");
+  if (panel && toggleIds.includes("reverb_reset")) {
+    const state = getToggleState("reverb_reset");
     const reset = document.createElement("button");
     reset.type = "button";
     reset.className = "selector-option reverb-reset";
-    reset.dataset.param = "proto_tune_rv_reset";
+    reset.dataset.param = "reverb_reset";
     reset.textContent = "Reset knobs";
     reset.title = "Set the five knobs back to the middle: this Type's own settings. Right-click for MIDI Learn.";
     const press = () => {
@@ -243,13 +243,13 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
 // the same with the window closed. The button fills while held; let go early and nothing
 // happens. Right-click it for MIDI Learn, like any control.
 {
-  if (document.querySelector("#options .controls") && toggleIds.includes("proto_reset_all")) {
-    const state = getToggleState("proto_reset_all");
+  if (document.querySelector("#options .controls") && toggleIds.includes("reset_all")) {
+    const state = getToggleState("reset_all");
     const holdMs = 1000;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "reset-all";
-    button.dataset.param = "proto_reset_all";
+    button.dataset.param = "reset_all";
     button.textContent = "Reset All";
     button.title = "Hold for a second: every control back to its default (not Output Gain or Input Trim; MIDI mappings and the loop stay). Right-click for MIDI Learn.";
     let started = 0, frame = 0;
@@ -294,7 +294,7 @@ if (data.inputMeter && document.querySelector('[data-param="input_trim"]')) {
     });
     button.addEventListener("keyup", event => { if (event.key === " " || event.key === "Enter") release(); });
     button.addEventListener("blur", release);
-    placeButton("proto_reset_all", button);   // the last footswitch slot in Options
+    placeButton("reset_all", button);   // the last footswitch slot in Options
   }
 }
 

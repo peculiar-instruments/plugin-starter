@@ -65,9 +65,9 @@ TEST_CASE ("MIDI threads: a CC moves its parameter on the audio thread, never th
     PluginProcessor processor;
     processor.prepareToPlay (48000.0, 256);
     Threads threads;
-    auto& time = parameter (processor, "proto_wet_time");
+    auto& time = parameter (processor, "wet_time");
     time.addListener (&threads);
-    const auto cc = timelooper::midimap::find ("proto_wet_time")->cc;
+    const auto cc = timelooper::midimap::find ("wet_time")->cc;
 
     play (processor, threads, 300, [&] (int b) {
         juce::MidiBuffer midi;
@@ -86,7 +86,7 @@ TEST_CASE ("MIDI threads: a learned CC also moves its parameter on the audio thr
 {
     PluginProcessor processor;
     processor.prepareToPlay (48000.0, 256);
-    processor.midiLearn ("proto_mix");
+    processor.midiLearn ("mix");
     {
         juce::AudioBuffer<float> buffer (2, 256);
         juce::MidiBuffer midi;
@@ -94,10 +94,10 @@ TEST_CASE ("MIDI threads: a learned CC also moves its parameter on the audio thr
         processor.processBlock (buffer, midi);
         processor.applyMidi();
     }
-    REQUIRE (processor.midiState()["mappings"]["proto_mix"].size() == 1);
+    REQUIRE (processor.midiState()["mappings"]["mix"].size() == 1);
 
     Threads threads;
-    auto& mix = parameter (processor, "proto_mix");
+    auto& mix = parameter (processor, "mix");
     mix.addListener (&threads);
     play (processor, threads, 200, [&] (int b) {
         juce::MidiBuffer midi;
@@ -115,11 +115,11 @@ TEST_CASE ("MIDI threads: Reset Knobs resets on the audio thread, whoever presse
     PluginProcessor processor;
     processor.prepareToPlay (48000.0, 256);
     Threads threads;
-    auto& size = parameter (processor, "proto_tune_rv_size");
-    auto& reset = parameter (processor, "proto_tune_rv_reset");
+    auto& size = parameter (processor, "reverb_size");
+    auto& reset = parameter (processor, "reverb_reset");
     size.setValueNotifyingHost (0.9f);
     size.addListener (&threads);
-    const auto cc = timelooper::midimap::find ("proto_tune_rv_reset")->cc;
+    const auto cc = timelooper::midimap::find ("reverb_reset")->cc;
 
     // Pressed by MIDI (block 10) and by the host or the panel (from this thread, after
     // block 50).

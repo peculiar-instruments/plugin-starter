@@ -49,6 +49,20 @@ constexpr auto parameterBounds = [] {
     return bounds;
 }();
 
+// A prototype parameter ID (before v1.0.0) as released: proto_tune_rv_* became reverb_*,
+// proto_tune_reverb reverb_algo, proto_tune_fade_floor fade_floor, and the other proto_*
+// lost the prefix. Any other ID is returned as it is.
+juce::String releasedId (const juce::String& id)
+{
+    if (id.startsWith ("proto_tune_rv_"))
+        return "reverb_" + id.fromFirstOccurrenceOf ("proto_tune_rv_", false, false);
+    if (id == "proto_tune_reverb")
+        return "reverb_algo";
+    if (id == "proto_tune_fade_floor")
+        return "fade_floor";
+    return id.startsWith ("proto_") ? id.fromFirstOccurrenceOf ("proto_", false, false) : id;
+}
+
 bool isValidState (juce::XmlElement& xml)
 {
     if (!xml.hasTagName (stateType) || xml.getStringAttribute (schemaKey) != juce::String (schemaVersion))
@@ -58,6 +72,16 @@ bool isValidState (juce::XmlElement& xml)
     if (auto* draft = xml.getChildByAttribute ("id", draftOutputGainId);
         draft != nullptr && xml.getChildByAttribute ("id", params::outputGain.id) == nullptr)
         draft->setAttribute ("id", params::outputGain.id);
+
+    // Migrate the prototype IDs (proto_*, renamed for v1.0.0), in parameters and MIDI mappings.
+    for (auto* child : xml.getChildIterator())
+    {
+        if (child->hasTagName ("PARAM"))
+            child->setAttribute ("id", releasedId (child->getStringAttribute ("id")));
+        else if (child->hasTagName (midiMapTag))
+            for (auto* entry : child->getChildWithTagNameIterator ("MAP"))
+                entry->setAttribute ("param", releasedId (entry->getStringAttribute ("param")));
+    }
 
     // Every known parameter may appear at most once, with a finite in-range value.
     // Unknown IDs (from a newer or older build) are skipped, not fatal.

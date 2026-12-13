@@ -284,11 +284,11 @@ struct SlipPlugin
     SlipPlugin (float time, float clockStep)
     {
         processor.prepareToPlay (hostRate, blockSize);
-        set ("proto_wet_mode", 2.0f);
-        set ("proto_mix", 100.0f);
-        set ("proto_wet_time", 100.0f * time);
-        set ("proto_wet_modify", 100.0f * modifyFor (0, true));
-        set ("proto_clock", clockStep);
+        set ("wet_mode", 2.0f);
+        set ("mix", 100.0f);
+        set ("wet_time", 100.0f * time);
+        set ("wet_modify", 100.0f * modifyFor (0, true));
+        set ("clock", clockStep);
     }
 
     void set (const char* id, float value)
@@ -372,9 +372,9 @@ TEST_CASE ("Slip Clock: frozen material drops an octave when the Clock halves", 
     constexpr float time = 0.6f;
     SlipPlugin plugin (time, clockFull);
     plugin.play (1.0, hostSine440);
-    plugin.set ("proto_wet_freeze", 1.0f);
+    plugin.set ("wet_freeze", 1.0f);
     plugin.play (0.5, [] (int) { return 0.0f; });
-    plugin.set ("proto_clock", clockHalf);
+    plugin.set ("clock", clockHalf);
     plugin.play (0.5, [] (int) { return 0.0f; });
     const auto out = plugin.play (1.0, [] (int) { return 0.0f; });
 

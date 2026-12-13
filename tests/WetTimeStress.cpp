@@ -105,9 +105,9 @@ std::vector<Setup> setups()
 
 void apply (PluginProcessor& processor, const Setup& setup)
 {
-    parameter (processor, "proto_wet_mode").setValueNotifyingHost (setup.wetMode);
+    parameter (processor, "wet_mode").setValueNotifyingHost (setup.wetMode);
 #if TIMELOOPER_TUNING
-    parameter (processor, "proto_tune_reverb").setValueNotifyingHost (setup.reverb);
+    parameter (processor, "reverb_algo").setValueNotifyingHost (setup.reverb);
 #else
     juce::ignoreUnused (setup.reverb);
 #endif
@@ -122,7 +122,7 @@ void report (const char* how, const Setup& setup, double rate, int block, const 
 
 TEST_CASE ("Wet time: a fast sweep from MIDI CC never stalls the audio thread", "[.stress][wet]")
 {
-    const auto cc = timelooper::midimap::find ("proto_wet_time")->cc;
+    const auto cc = timelooper::midimap::find ("wet_time")->cc;
     for (const auto& setup : setups())
         for (const auto& [rate, block] : { std::pair { 48000.0, 128 }, std::pair { 44100.0, 512 } })
         {
@@ -156,7 +156,7 @@ TEST_CASE ("Wet time: a fast sweep from the host never stalls the audio thread",
         PluginProcessor processor;
         processor.prepareToPlay (rate, block);
         apply (processor, setup);
-        auto& time = parameter (processor, "proto_wet_time");
+        auto& time = parameter (processor, "wet_time");
         std::atomic<bool> sweeping { true };
         std::thread host ([&] {
             for (int i = 0; sweeping; ++i)

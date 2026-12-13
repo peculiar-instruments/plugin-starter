@@ -68,22 +68,22 @@ TEST_CASE ("MIDI learn: arm a control, move a hardware control, mapped", "[midi]
 {
     Fixture f;
     auto& p = f.processor;
-    p.midiLearn ("proto_wet_time");
-    CHECK (p.midiState()["learning"].toString() == "proto_wet_time");
-    const auto before = value (p, "proto_wet_time");
+    p.midiLearn ("wet_time");
+    CHECK (p.midiState()["learning"].toString() == "wet_time");
+    const auto before = value (p, "wet_time");
     send (p, { { 1, 21, 40 } });
     CHECK (p.midiState()["learning"].toString().isEmpty());
-    REQUIRE (mappingsOf (p, "proto_wet_time").size() == 1);
-    CHECK (mappingsOf (p, "proto_wet_time")[0].toString() == "CC 21");
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (before));   // the teaching move doesn't count
+    REQUIRE (mappingsOf (p, "wet_time").size() == 1);
+    CHECK (mappingsOf (p, "wet_time")[0].toString() == "CC 21");
+    CHECK (value (p, "wet_time") == Catch::Approx (before));   // the teaching move doesn't count
 
     send (p, { { 1, 21, 127 } });
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (1.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (1.0f));
     send (p, { { 1, 21, 0 } });
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (0.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (0.0f));
     // Another channel is another control.
     send (p, { { 2, 21, 127 } });
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (0.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (0.0f));
 }
 
 TEST_CASE ("MIDI learn: first CC wins, cancel, re-learn replaces, forget", "[midi]")
@@ -91,82 +91,82 @@ TEST_CASE ("MIDI learn: first CC wins, cancel, re-learn replaces, forget", "[mid
     Fixture f;
     auto& p = f.processor;
 
-    p.midiLearn ("proto_mix");
+    p.midiLearn ("mix");
     send (p, { { 3, 5, 10 }, { 1, 6, 10 } });
-    REQUIRE (mappingsOf (p, "proto_mix").size() == 1);
-    CHECK (mappingsOf (p, "proto_mix")[0].toString() == "CC 5 ch 3");
+    REQUIRE (mappingsOf (p, "mix").size() == 1);
+    CHECK (mappingsOf (p, "mix")[0].toString() == "CC 5 ch 3");
 
-    p.midiLearn ("proto_mix");
+    p.midiLearn ("mix");
     send (p, { { 1, 7, 10 } });
-    REQUIRE (mappingsOf (p, "proto_mix").size() == 1);
-    CHECK (mappingsOf (p, "proto_mix")[0].toString() == "CC 7");
+    REQUIRE (mappingsOf (p, "mix").size() == 1);
+    CHECK (mappingsOf (p, "mix")[0].toString() == "CC 7");
 
     // Arming another control disarms the first; cancel disarms everything.
-    p.midiLearn ("proto_wet_time");
-    p.midiLearn ("proto_wet_modify");
-    CHECK (p.midiState()["learning"].toString() == "proto_wet_modify");
+    p.midiLearn ("wet_time");
+    p.midiLearn ("wet_modify");
+    CHECK (p.midiState()["learning"].toString() == "wet_modify");
     p.midiCancelLearn();
     send (p, { { 1, 8, 10 } });
-    CHECK (mappingsOf (p, "proto_wet_time").isVoid());
-    CHECK (mappingsOf (p, "proto_wet_modify").isVoid());
+    CHECK (mappingsOf (p, "wet_time").isVoid());
+    CHECK (mappingsOf (p, "wet_modify").isVoid());
 
-    p.midiLearn ("proto_wet_time");
+    p.midiLearn ("wet_time");
     send (p, { { 1, 9, 10 } });
-    p.midiForget ("proto_mix");
-    CHECK (mappingsOf (p, "proto_mix").isVoid());
-    CHECK (mappingsOf (p, "proto_wet_time").size() == 1);
+    p.midiForget ("mix");
+    CHECK (mappingsOf (p, "mix").isVoid());
+    CHECK (mappingsOf (p, "wet_time").size() == 1);
     p.midiForgetAll();
-    CHECK (mappingsOf (p, "proto_wet_time").isVoid());
+    CHECK (mappingsOf (p, "wet_time").isVoid());
 }
 
 TEST_CASE ("MIDI learn: one CC can drive several controls", "[midi]")
 {
     Fixture f;
     auto& p = f.processor;
-    for (const auto* id : { "proto_wet_time", "proto_mix" })
+    for (const auto* id : { "wet_time", "mix" })
     {
         p.midiLearn (id);
         send (p, { { 1, 30, 1 } });
     }
     send (p, { { 1, 30, 127 } });
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (1.0f));
-    CHECK (value (p, "proto_mix") == Catch::Approx (1.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (1.0f));
+    CHECK (value (p, "mix") == Catch::Approx (1.0f));
 }
 
 TEST_CASE ("MIDI learn: on/off controls flip on each press", "[midi]")
 {
     Fixture f;
     auto& p = f.processor;
-    REQUIRE (value (p, "proto_wet_freeze") < 0.5f);
-    p.midiLearn ("proto_wet_freeze");
+    REQUIRE (value (p, "wet_freeze") < 0.5f);
+    p.midiLearn ("wet_freeze");
     send (p, { { 1, 40, 127 }, { 1, 40, 0 } });   // the press that teaches it
-    CHECK (value (p, "proto_wet_freeze") < 0.5f);
+    CHECK (value (p, "wet_freeze") < 0.5f);
 
     send (p, { { 1, 40, 127 } });
-    CHECK (value (p, "proto_wet_freeze") > 0.5f);
+    CHECK (value (p, "wet_freeze") > 0.5f);
     send (p, { { 1, 40, 0 } });                    // release: stays on
-    CHECK (value (p, "proto_wet_freeze") > 0.5f);
+    CHECK (value (p, "wet_freeze") > 0.5f);
     send (p, { { 1, 40, 127 }, { 1, 40, 0 } });
-    CHECK (value (p, "proto_wet_freeze") < 0.5f);
+    CHECK (value (p, "wet_freeze") < 0.5f);
 }
 
 TEST_CASE ("MIDI learn: Overdub follows the button while held", "[midi]")
 {
     Fixture f;
     auto& p = f.processor;
-    p.midiLearn ("proto_loop_overdub");
+    p.midiLearn ("loop_overdub");
     send (p, { { 1, 41, 127 }, { 1, 41, 0 } });
     send (p, { { 1, 41, 127 } });
-    CHECK (value (p, "proto_loop_overdub") > 0.5f);
+    CHECK (value (p, "loop_overdub") > 0.5f);
     send (p, { { 1, 41, 0 } });
-    CHECK (value (p, "proto_loop_overdub") < 0.5f);
+    CHECK (value (p, "loop_overdub") < 0.5f);
 }
 
 TEST_CASE ("MIDI learn: 3-way switches take the pedal's values, or step on a button", "[midi]")
 {
     Fixture f;
     auto& p = f.processor;
-    p.midiLearn ("proto_wet_mode");
+    p.midiLearn ("wet_mode");
     send (p, { { 1, 21, 1 } });
 
     // The pedal's values: 0-1 / 2 / above 2.
@@ -174,18 +174,18 @@ TEST_CASE ("MIDI learn: 3-way switches take the pedal's values, or step on a but
     {
         send (p, { { 1, 21, cc } });
         CAPTURE (cc);
-        CHECK (value (p, "proto_wet_mode") == Catch::Approx (position));
+        CHECK (value (p, "wet_mode") == Catch::Approx (position));
     }
 
     // A button (127 from 0, then 0) steps to the next position and wraps.
     send (p, { { 1, 21, 0 } });
-    REQUIRE (value (p, "proto_wet_mode") == Catch::Approx (0.0f));
+    REQUIRE (value (p, "wet_mode") == Catch::Approx (0.0f));
     for (const auto position : { 0.5f, 1.0f, 0.0f, 0.5f })
     {
         send (p, { { 1, 21, 127 } });
-        CHECK (value (p, "proto_wet_mode") == Catch::Approx (position));
+        CHECK (value (p, "wet_mode") == Catch::Approx (position));
         send (p, { { 1, 21, 0 } });   // release: stays
-        CHECK (value (p, "proto_wet_mode") == Catch::Approx (position));
+        CHECK (value (p, "wet_mode") == Catch::Approx (position));
     }
 }
 
@@ -193,24 +193,24 @@ TEST_CASE ("MIDI learn: works while the plugin is bypassed", "[midi]")
 {
     Fixture f;
     auto& p = f.processor;
-    p.midiLearn ("proto_mix");
+    p.midiLearn ("mix");
     send (p, { { 1, 50, 3 } }, true);
     send (p, { { 1, 50, 127 } }, true);
-    CHECK (value (p, "proto_mix") == Catch::Approx (1.0f));
+    CHECK (value (p, "mix") == Catch::Approx (1.0f));
 }
 
 TEST_CASE ("MIDI learn: a CC flood keeps the latest value and never blocks", "[midi]")
 {
     Fixture f;
     auto& p = f.processor;
-    p.midiLearn ("proto_wet_time");
+    p.midiLearn ("wet_time");
     send (p, { { 1, 21, 1 } });
     std::vector<Cc> flood;
     for (int i = 0; i < 20000; ++i)
         flood.push_back ({ 1 + i % 16, i % 128, i % 128 });
     flood.push_back ({ 1, 21, 99 });
     send (p, flood);
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (99.0f / 127.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (99.0f / 127.0f));
 }
 
 TEST_CASE ("MIDI learn: changing mappings while CCs arrive is safe", "[midi]")
@@ -230,7 +230,7 @@ TEST_CASE ("MIDI learn: changing mappings while CCs arrive is safe", "[midi]")
             p.processBlock (buffer, midi);
         }
     });
-    const char* ids[] = { "proto_wet_time", "proto_mix", "proto_wet_freeze", "proto_wet_mode" };
+    const char* ids[] = { "wet_time", "mix", "wet_freeze", "wet_mode" };
     for (int i = 0; i < 2000; ++i)
     {
         const auto* id = ids[i % 4];
@@ -261,41 +261,41 @@ TEST_CASE ("MIDI learn: mappings are saved with the project, and controls jump t
     {
         Fixture f;
         auto& p = f.processor;
-        p.midiLearn ("proto_wet_time");
+        p.midiLearn ("wet_time");
         send (p, { { 1, 21, 1 } });
-        p.midiLearn ("proto_mix");
+        p.midiLearn ("mix");
         send (p, { { 4, 21, 1 } });
-        p.midiLearn ("proto_wet_mode");
+        p.midiLearn ("wet_mode");
         send (p, { { 1, 23, 1 } });
-        p.midiLearn ("proto_wet_freeze");
+        p.midiLearn ("wet_freeze");
         send (p, { { 1, 24, 127 }, { 1, 24, 0 } });
-        setValue (p, "proto_wet_time", 0.5f);
-        setValue (p, "proto_wet_mode", 0.5f);
+        setValue (p, "wet_time", 0.5f);
+        setValue (p, "wet_mode", 0.5f);
         p.getStateInformation (state);
     }
 
     Fixture f;
     auto& p = f.processor;
     p.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
-    CHECK (mappingsOf (p, "proto_wet_time")[0].toString() == "CC 21");
-    CHECK (mappingsOf (p, "proto_mix")[0].toString() == "CC 21 ch 4");
-    CHECK (mappingsOf (p, "proto_wet_mode")[0].toString() == "CC 23");
-    CHECK (mappingsOf (p, "proto_wet_freeze")[0].toString() == "CC 24");
-    REQUIRE (value (p, "proto_wet_time") == Catch::Approx (0.5f));
+    CHECK (mappingsOf (p, "wet_time")[0].toString() == "CC 21");
+    CHECK (mappingsOf (p, "mix")[0].toString() == "CC 21 ch 4");
+    CHECK (mappingsOf (p, "wet_mode")[0].toString() == "CC 23");
+    CHECK (mappingsOf (p, "wet_freeze")[0].toString() == "CC 24");
+    REQUIRE (value (p, "wet_time") == Catch::Approx (0.5f));
 
     // No pickup: the knob at 50% jumps to the hardware's 10% at once, and follows it.
     send (p, { { 1, 21, 13 } });
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (13.0f / 127.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (13.0f / 127.0f));
     send (p, { { 1, 21, 70 } });
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (70.0f / 127.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (70.0f / 127.0f));
 
     // A switch jumps to the hardware's position too.
     send (p, { { 1, 23, 0 } });
-    CHECK (value (p, "proto_wet_mode") == Catch::Approx (0.0f));
+    CHECK (value (p, "wet_mode") == Catch::Approx (0.0f));
 
     // A toggle flips on each press (a value crossing up to 64 or above): Freeze was off, so it turns on.
     send (p, { { 1, 24, 127 } });
-    CHECK (value (p, "proto_wet_freeze") > 0.5f);
+    CHECK (value (p, "wet_freeze") > 0.5f);
 
     // A project saved with no mappings loads with none.
     juce::MemoryBlock empty;
@@ -304,7 +304,7 @@ TEST_CASE ("MIDI learn: mappings are saved with the project, and controls jump t
         clean.processor.getStateInformation (empty);
     }
     p.setStateInformation (empty.getData(), static_cast<int> (empty.getSize()));
-    CHECK (mappingsOf (p, "proto_wet_time").isVoid());
+    CHECK (mappingsOf (p, "wet_time").isVoid());
 }
 
 TEST_CASE ("MIDI learn: bad mapping entries in a saved state are skipped", "[midi][state]")
@@ -324,15 +324,15 @@ TEST_CASE ("MIDI learn: bad mapping entries in a saved state are skipped", "[mid
         e->setAttribute ("cc", cc);
     };
     add ("no_such_param", 1, 10);
-    add ("proto_mix", 0, 10);
-    add ("proto_mix", 17, 10);
-    add ("proto_mix", 1, 128);
-    add ("proto_mix", 1, 11);
+    add ("mix", 0, 10);
+    add ("mix", 17, 10);
+    add ("mix", 1, 128);
+    add ("mix", 1, 11);
     juce::MemoryBlock edited;
     juce::AudioProcessor::copyXmlToBinary (*xml, edited);
     p.setStateInformation (edited.getData(), static_cast<int> (edited.getSize()));
-    REQUIRE (mappingsOf (p, "proto_mix").size() == 1);
-    CHECK (mappingsOf (p, "proto_mix")[0].toString() == "CC 11");
+    REQUIRE (mappingsOf (p, "mix").size() == 1);
+    CHECK (mappingsOf (p, "mix")[0].toString() == "CC 11");
 }
 
 #if TIMELOOPER_TUNING
@@ -340,12 +340,12 @@ TEST_CASE ("MIDI learn: a button resets the reverb knobs, with no window open, e
 {
     Fixture f;
     auto& p = f.processor;
-    const char* knobs[] = { "proto_tune_rv_size", "proto_tune_rv_decay", "proto_tune_rv_predelay", "proto_tune_rv_high_cut", "proto_tune_rv_diffusion" };
-    p.midiLearn ("proto_tune_rv_reset");
+    const char* knobs[] = { "reverb_size", "reverb_decay", "reverb_predelay", "reverb_high_cut", "reverb_diffusion" };
+    p.midiLearn ("reverb_reset");
     send (p, { { 1, 60, 127 } });   // the teaching press
     send (p, { { 1, 60, 0 } });
     p.applyReverbReset();
-    REQUIRE (mappingsOf (p, "proto_tune_rv_reset").size() == 1);
+    REQUIRE (mappingsOf (p, "reverb_reset").size() == 1);
 
     for (int press = 0; press < 2; ++press)
     {
@@ -359,14 +359,14 @@ TEST_CASE ("MIDI learn: a button resets the reverb knobs, with no window open, e
             INFO ("press " << press << ": " << id);
             CHECK (value (p, id) == Catch::Approx (0.5f));
         }
-        CHECK (value (p, "proto_tune_rv_reset") == 0.0f);   // turned straight off again
+        CHECK (value (p, "reverb_reset") == 0.0f);   // turned straight off again
         send (p, { { 1, 60, 0 } });
         p.applyReverbReset();
     }
 
     // Untouched otherwise: the knobs stay where they are put.
-    setValue (p, "proto_tune_rv_size", 0.2f);
+    setValue (p, "reverb_size", 0.2f);
     p.applyReverbReset();
-    CHECK (value (p, "proto_tune_rv_size") == Catch::Approx (0.2f));
+    CHECK (value (p, "reverb_size") == Catch::Approx (0.2f));
 }
 #endif

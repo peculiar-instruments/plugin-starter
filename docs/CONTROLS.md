@@ -16,46 +16,46 @@ Readouts are what the plugin shows under the knob, at the default settings (Cloc
 |---|---|---|---|---|---|
 | Output Gain | `output_gain` | Knob | -60 to 0 dB | 0 dB | All |
 | Input Trim | `input_trim` | Knob | -24 to 12 dB | 0 dB | All |
-| Mix | `proto_mix` | Knob | 0 to 100 % | 50 % | All |
-| Time | `proto_wet_time` | Knob | 0 to 100 % | 50 % | All |
-| Modify | `proto_wet_modify` | Knob | 0 to 100 % | 50 % | All |
-| Length | `proto_loop_length` | Knob | 0 to 100 % | 60 % | All |
-| Modify | `proto_loop_modify` | Knob | 0 to 100 % | 69 % | All |
-| Fade | `proto_loop_fade` | Knob | 0 to 100 % | 100 % | All |
-| Tone | `proto_tone` | Knob | 0 to 100 % | 100 % | All |
-| Balance | `proto_level_balance` | Knob | 0 to 100 % | 50 % | All |
-| Direct | `proto_direct_loop` | Knob | 0 to 100 % | 0 % | All |
-| Width | `proto_stereo_width` | Knob | 0 to 100 % | 100 % | All |
-| Ramp Speed | `proto_ramp_speed` | Knob | 0 to 100 % | 50 % | All |
-| Ramp Shape | `proto_ramp_shape` | Knob | 0 to 100 % | 0 % | All |
-| Fade Floor | `proto_tune_fade_floor` | Knob | -24 to -1 dB | -14 dB | Listening build |
-| Size | `proto_tune_rv_size` | Knob | 0 to 100 % | 50 % | Listening build |
-| Decay | `proto_tune_rv_decay` | Knob | 0 to 100 % | 50 % | Listening build |
-| Pre-delay | `proto_tune_rv_predelay` | Knob | 0 to 100 % | 50 % | Listening build |
-| Hi Cut (Tail) | `proto_tune_rv_high_cut` | Knob | 0 to 100 % | 50 % | Listening build |
-| Diffusion | `proto_tune_rv_diffusion` | Knob | 0 to 100 % | 50 % | Listening build |
-| Clock | `proto_clock` | Steps | 2 kHz, 3 kHz, 4 kHz, 6 kHz, 8 kHz, 12 kHz, 16 kHz, 24 kHz, 32 kHz, 48 kHz, 64 kHz | 64 kHz | All |
-| Wet Mode | `proto_wet_mode` | Steps | Reverb, Delay, Slip | Reverb | All |
-| Routing | `proto_routing` | Steps | Input, Both, Loop | Input | All |
-| Loop Mode | `proto_loop_mode` | Steps | Env, Tape, Stretch | Tape | All |
-| Spread On | `proto_spread_solo` | Steps | Wet, Both, Loop | Both | All |
-| Rev Algo | `proto_tune_reverb` | Steps | 8-line, 4-line, Dattorro, Diff FDN | 8-line | Listening build |
-| Type | `proto_tune_rv_type` | Steps | Pedal, Room, Chamber, Hall, Plate, Spring, Shimmer | Hall | Listening build |
-| Wet | `proto_wet_on` | Switch | Off, On | On | All |
-| Freeze | `proto_wet_freeze` | Switch | Off, On | Off | All |
-| Loop | `proto_loop_on` | Switch | Off, On | Off | All |
-| Overdub | `proto_loop_overdub` | Switch | Off, On | Off | All |
-| No Dub | `proto_loop_no_dub` | Switch | Off, On | Off | All |
-| Trails | `proto_trails` | Switch | Off, On | Off | All |
-| Dry Kill | `proto_dry_kill` | Switch | Off, On | Off | All |
-| Half Loop | `proto_loop_half` | Switch | Off, On | Off | All |
-| Spread | `proto_spread` | Switch | Off, On | Off | All |
-| Smooth | `proto_smooth` | Switch | Off, On | Off | All |
-| Ramp Clock | `proto_ramp_clock` | Switch | Off, On | Off | All |
-| Ramp Mix | `proto_ramp_mix` | Switch | Off, On | Off | All |
-| Sweep Top | `proto_ramp_sweep_top` | Switch | Off, On | Off | All |
-| Reset All | `proto_reset_all` | Switch | Off, On | Off | All |
-| Reset Knobs | `proto_tune_rv_reset` | Switch | Off, On | Off | Listening build |
+| Mix | `mix` | Knob | 0 to 100 % | 50 % | All |
+| Time | `wet_time` | Knob | 0 to 100 % | 50 % | All |
+| Modify | `wet_modify` | Knob | 0 to 100 % | 50 % | All |
+| Length | `loop_length` | Knob | 0 to 100 % | 60 % | All |
+| Modify | `loop_modify` | Knob | 0 to 100 % | 69 % | All |
+| Fade | `loop_fade` | Knob | 0 to 100 % | 100 % | All |
+| Tone | `tone` | Knob | 0 to 100 % | 100 % | All |
+| Balance | `level_balance` | Knob | 0 to 100 % | 50 % | All |
+| Direct | `direct_loop` | Knob | 0 to 100 % | 0 % | All |
+| Width | `stereo_width` | Knob | 0 to 100 % | 100 % | All |
+| Ramp Speed | `ramp_speed` | Knob | 0 to 100 % | 50 % | All |
+| Ramp Shape | `ramp_shape` | Knob | 0 to 100 % | 0 % | All |
+| Fade Floor | `fade_floor` | Knob | -24 to -1 dB | -14 dB | Listening build |
+| Size | `reverb_size` | Knob | 0 to 100 % | 50 % | Listening build |
+| Decay | `reverb_decay` | Knob | 0 to 100 % | 50 % | Listening build |
+| Pre-delay | `reverb_predelay` | Knob | 0 to 100 % | 50 % | Listening build |
+| Hi Cut (Tail) | `reverb_high_cut` | Knob | 0 to 100 % | 50 % | Listening build |
+| Diffusion | `reverb_diffusion` | Knob | 0 to 100 % | 50 % | Listening build |
+| Clock | `clock` | Steps | 2 kHz, 3 kHz, 4 kHz, 6 kHz, 8 kHz, 12 kHz, 16 kHz, 24 kHz, 32 kHz, 48 kHz, 64 kHz | 64 kHz | All |
+| Wet Mode | `wet_mode` | Steps | Reverb, Delay, Slip | Reverb | All |
+| Routing | `routing` | Steps | Input, Both, Loop | Input | All |
+| Loop Mode | `loop_mode` | Steps | Env, Tape, Stretch | Tape | All |
+| Spread On | `spread_solo` | Steps | Wet, Both, Loop | Both | All |
+| Rev Algo | `reverb_algo` | Steps | 8-line, 4-line, Dattorro, Diff FDN | 8-line | Listening build |
+| Type | `reverb_type` | Steps | Pedal, Room, Chamber, Hall, Plate, Spring, Shimmer | Hall | Listening build |
+| Wet | `wet_on` | Switch | Off, On | On | All |
+| Freeze | `wet_freeze` | Switch | Off, On | Off | All |
+| Loop | `loop_on` | Switch | Off, On | Off | All |
+| Overdub | `loop_overdub` | Switch | Off, On | Off | All |
+| No Dub | `loop_no_dub` | Switch | Off, On | Off | All |
+| Trails | `trails` | Switch | Off, On | Off | All |
+| Dry Kill | `dry_kill` | Switch | Off, On | Off | All |
+| Half Loop | `loop_half` | Switch | Off, On | Off | All |
+| Spread | `spread` | Switch | Off, On | Off | All |
+| Smooth | `smooth` | Switch | Off, On | Off | All |
+| Ramp Clock | `ramp_clock` | Switch | Off, On | Off | All |
+| Ramp Mix | `ramp_mix` | Switch | Off, On | Off | All |
+| Sweep Top | `ramp_sweep_top` | Switch | Off, On | Off | All |
+| Reset All | `reset_all` | Switch | Off, On | Off | All |
+| Reset Knobs | `reverb_reset` | Switch | Off, On | Off | Listening build |
 
 ## Readouts across each knob
 

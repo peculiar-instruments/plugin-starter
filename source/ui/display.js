@@ -42,15 +42,15 @@ export function createLoopDisplay(canvas, fields) {
 
   async function refreshText() {
     const [length, loopModify, clock] = await Promise.all([
-      rotaryIds.has("proto_loop_length") ? describe("proto_loop_length") : "",
-      rotaryIds.has("proto_loop_modify") ? describe("proto_loop_modify") : "",
-      rotaryIds.has("proto_clock") ? describe("proto_clock") : "",   // set only with Smooth on
+      rotaryIds.has("loop_length") ? describe("loop_length") : "",
+      rotaryIds.has("loop_modify") ? describe("loop_modify") : "",
+      rotaryIds.has("clock") ? describe("clock") : "",   // set only with Smooth on
     ]);
     text = { length, loopModify, clock };
   }
 
   function kHz() {
-    const match = /([\d.]+)\s*kHz/i.exec(text.clock || stepLabel("proto_clock"));
+    const match = /([\d.]+)\s*kHz/i.exec(text.clock || stepLabel("clock"));
     return match ? Number(match[1]) : 64;
   }
 
@@ -58,21 +58,21 @@ export function createLoopDisplay(canvas, fields) {
   const set = (element, html) => { if (shown.get(element) !== html) { shown.set(element, html); element.innerHTML = html; } };
 
   function writeStatus() {
-    const loopOn = isOn("proto_loop_on");
-    set(fields.loop, `Loop <b>${text.loopModify || stepLabel("proto_loop_mode")}</b>`);
+    const loopOn = isOn("loop_on");
+    set(fields.loop, `Loop <b>${text.loopModify || stepLabel("loop_mode")}</b>`);
     set(fields.length, `Length <b>${text.length ?? ""}</b>`);
     const tags = [];
     tags.push(`<span class="tag">${loopOn ? "Looping" : "Listening"}</span>`);
-    if (isOn("proto_loop_overdub")) tags.push(`<span class="tag rec">${loopOn ? "Overdub" : "Overdub armed"}</span>`);
-    if (isOn("proto_loop_no_dub")) tags.push(`<span class="tag">No dub</span>`);
-    if (isOn("proto_wet_freeze")) tags.push(`<span class="tag frozen">Frozen</span>`);
+    if (isOn("loop_overdub")) tags.push(`<span class="tag rec">${loopOn ? "Overdub" : "Overdub armed"}</span>`);
+    if (isOn("loop_no_dub")) tags.push(`<span class="tag">No dub</span>`);
+    if (isOn("wet_freeze")) tags.push(`<span class="tag frozen">Frozen</span>`);
     if (frame.layers > 1) tags.push(`<span class="tag">${frame.layers} layers</span>`);
     set(fields.tags, tags.join(""));
     // Listening build (issue #34): which reverb is in the slot, while Reverb is the wet mode.
-    const mode = stepLabel("proto_wet_mode");
-    const reverb = mode === "Reverb" ? stepLabel("proto_tune_reverb") : "";
-    set(fields.wet, `Wet <b>${mode}${reverb ? ` ${reverb}` : ""}</b> &nbsp;·&nbsp; Routing <b>${stepLabel("proto_routing")}</b>`);
-    set(fields.clock, `Clock <b>${text.clock || stepLabel("proto_clock")}</b>`);
+    const mode = stepLabel("wet_mode");
+    const reverb = mode === "Reverb" ? stepLabel("reverb_algo") : "";
+    set(fields.wet, `Wet <b>${mode}${reverb ? ` ${reverb}` : ""}</b> &nbsp;·&nbsp; Routing <b>${stepLabel("routing")}</b>`);
+    set(fields.clock, `Clock <b>${text.clock || stepLabel("clock")}</b>`);
   }
 
   function draw() {
@@ -99,10 +99,10 @@ export function createLoopDisplay(canvas, fields) {
     const columns = Math.max(24, Math.round(24 + k * (span / (2.5 * u) - 24)));
     const colW = span / columns;
     const peaks = frame.peaks ?? [];
-    const loopOn = isOn("proto_loop_on");
+    const loopOn = isOn("loop_on");
     const head = connected ? frame.position ?? 1 : loopOn ? 0 : 1;
     const windowStart = frame.windowStart ?? 0;
-    const recording = loopOn && isOn("proto_loop_overdub");
+    const recording = loopOn && isOn("loop_overdub");
 
     for (let c = 0; c < columns; ++c) {
       let p = 0;

@@ -122,12 +122,12 @@ TEST_CASE ("MIDI map: continuous controls follow 0-127 across the range", "[midi
 {
     Fixture f;
     auto& p = f.processor;
-    const auto cc = ccOf ("proto_wet_time");
+    const auto cc = ccOf ("wet_time");
     for (const auto v : { 0, 64, 127, 1 })
     {
         send (p, { { 1, cc, v } });
         CAPTURE (v);
-        CHECK (value (p, "proto_wet_time") == Catch::Approx (static_cast<float> (v) / 127.0f));
+        CHECK (value (p, "wet_time") == Catch::Approx (static_cast<float> (v) / 127.0f));
     }
 }
 
@@ -135,8 +135,8 @@ TEST_CASE ("MIDI map: toggles flip on each press (crossing up to 64); the releas
 {
     Fixture f;
     auto& p = f.processor;
-    const auto cc = ccOf ("proto_wet_freeze");
-    REQUIRE (value (p, "proto_wet_freeze") < 0.5f);
+    const auto cc = ccOf ("wet_freeze");
+    REQUIRE (value (p, "wet_freeze") < 0.5f);
     // Momentary presses: 127 then 0. Repeats without a release, and values below 64, do nothing.
     for (const auto& [v, on] : { std::pair { 127, true }, std::pair { 0, true }, std::pair { 127, false }, std::pair { 127, false },
                                  std::pair { 0, false }, std::pair { 63, false }, std::pair { 64, true }, std::pair { 100, true },
@@ -144,7 +144,7 @@ TEST_CASE ("MIDI map: toggles flip on each press (crossing up to 64); the releas
     {
         send (p, { { 1, cc, v } });
         CAPTURE (v);
-        CHECK ((value (p, "proto_wet_freeze") > 0.5f) == on);
+        CHECK ((value (p, "wet_freeze") > 0.5f) == on);
     }
 }
 
@@ -154,25 +154,25 @@ TEST_CASE ("MIDI map: a press flips whatever state the control is in", "[midi][m
     // never has to agree with it: the next press flips it from there.
     Fixture f;
     auto& p = f.processor;
-    const auto cc = ccOf ("proto_wet_on");
-    REQUIRE (value (p, "proto_wet_on") > 0.5f);
+    const auto cc = ccOf ("wet_on");
+    REQUIRE (value (p, "wet_on") > 0.5f);
     send (p, { { 16, cc, 127 }, { 16, cc, 0 } });
-    CHECK (value (p, "proto_wet_on") < 0.5f);
-    parameter (p, "proto_wet_on").setValueNotifyingHost (1.0f);   // the mouse turns it back on
+    CHECK (value (p, "wet_on") < 0.5f);
+    parameter (p, "wet_on").setValueNotifyingHost (1.0f);   // the mouse turns it back on
     send (p, { { 16, cc, 127 }, { 16, cc, 0 } });
-    CHECK (value (p, "proto_wet_on") < 0.5f);
+    CHECK (value (p, "wet_on") < 0.5f);
 }
 
 TEST_CASE ("MIDI map: Overdub is on only while held", "[midi][midimap]")
 {
     Fixture f;
     auto& p = f.processor;
-    const auto dub = ccOf ("proto_loop_overdub");
+    const auto dub = ccOf ("loop_overdub");
     for (const auto& [v, on] : { std::pair { 127, true }, std::pair { 127, true }, std::pair { 0, false }, std::pair { 64, true }, std::pair { 63, false } })
     {
         send (p, { { 1, dub, v } });
         CAPTURE (v);
-        CHECK ((value (p, "proto_loop_overdub") > 0.5f) == on);
+        CHECK ((value (p, "loop_overdub") > 0.5f) == on);
     }
 }
 
@@ -206,15 +206,15 @@ TEST_CASE ("MIDI map: Reset Knobs fires from its default CC", "[midi][midimap]")
 {
     Fixture f;
     auto& p = f.processor;
-    parameter (p, "proto_tune_rv_size").setValueNotifyingHost (0.9f);
-    send (p, { { 16, ccOf ("proto_tune_rv_reset"), 127 } });
+    parameter (p, "reverb_size").setValueNotifyingHost (0.9f);
+    send (p, { { 16, ccOf ("reverb_reset"), 127 } });
     p.applyReverbReset();
-    CHECK (value (p, "proto_tune_rv_size") == Catch::Approx (0.5f));
-    CHECK (value (p, "proto_tune_rv_reset") == 0.0f);
-    parameter (p, "proto_tune_rv_size").setValueNotifyingHost (0.9f);
-    send (p, { { 16, ccOf ("proto_tune_rv_reset"), 0 } });   // the release does nothing
+    CHECK (value (p, "reverb_size") == Catch::Approx (0.5f));
+    CHECK (value (p, "reverb_reset") == 0.0f);
+    parameter (p, "reverb_size").setValueNotifyingHost (0.9f);
+    send (p, { { 16, ccOf ("reverb_reset"), 0 } });   // the release does nothing
     p.applyReverbReset();
-    CHECK (value (p, "proto_tune_rv_size") == Catch::Approx (0.9f));
+    CHECK (value (p, "reverb_size") == Catch::Approx (0.9f));
 }
 #endif
 
@@ -222,9 +222,9 @@ TEST_CASE ("MIDI map: Clock follows the CC across its range; Smooth decides whet
 {
     Fixture f;
     auto& p = f.processor;
-    const auto cc = ccOf ("proto_clock");
+    const auto cc = ccOf ("clock");
     send (p, { { 1, cc, 64 } });
-    auto& clock = parameter (p, "proto_clock");
+    auto& clock = parameter (p, "clock");
     const auto position = static_cast<double> (clock.convertFrom0to1 (clock.getValue()));
     // 64 is in 12k's range (54-69), which spans positions 4.5 to 5.5 from CC 53.5 to 69.5.
     CHECK (position == Catch::Approx (4.5 + (64.0 - 53.5) / 16.0));   // between step 5 and step 6
@@ -236,17 +236,17 @@ TEST_CASE ("MIDI map: Clock follows the CC across its range; Smooth decides whet
     CHECK (timelooper::Capsule::tickRateAt (position, false) == Catch::Approx (timelooper::clockStepHz (5)));
 
     send (p, { { 1, cc, 127 } });
-    CHECK (value (p, "proto_clock") == Catch::Approx (1.0f));
+    CHECK (value (p, "clock") == Catch::Approx (1.0f));
     send (p, { { 1, cc, 0 } });
-    CHECK (value (p, "proto_clock") == Catch::Approx (0.0f));
+    CHECK (value (p, "clock") == Catch::Approx (0.0f));
 }
 
 TEST_CASE ("MIDI map: every CC18 value lands on the Clock step of the MIDI manual's range (p. 8)", "[midi][midimap]")
 {
     Fixture f;
     auto& p = f.processor;
-    const auto cc = ccOf ("proto_clock");
-    auto& clock = parameter (p, "proto_clock");
+    const auto cc = ccOf ("clock");
+    auto& clock = parameter (p, "clock");
     for (int v = 0; v <= 127; ++v)
     {
         send (p, { { 1, cc, v } });
@@ -263,10 +263,10 @@ TEST_CASE ("MIDI map: Ramp Shape takes the MIDI manual's CC25 ranges for its fiv
 {
     Fixture f;
     auto& p = f.processor;
-    const auto cc = ccOf ("proto_ramp_shape");
+    const auto cc = ccOf ("ramp_shape");
     const auto shapeAt = [&] (int v) {
         send (p, { { 1, cc, v } });
-        return value (p, "proto_ramp_shape") * 4.0f;   // 0 Triangle .. 4 Smooth Random
+        return value (p, "ramp_shape") * 4.0f;   // 0 Triangle .. 4 Smooth Random
     };
     CHECK (shapeAt (0) == Catch::Approx (0.0f));
     CHECK (shapeAt (127) == Catch::Approx (4.0f));
@@ -303,7 +303,7 @@ TEST_CASE ("MIDI map: the pedal's 3-way switches take its values, or step on a b
 {
     Fixture f;
     auto& p = f.processor;
-    for (const auto* id : { "proto_wet_mode", "proto_routing", "proto_loop_mode", "proto_spread_solo" })
+    for (const auto* id : { "wet_mode", "routing", "loop_mode", "spread_solo" })
     {
         INFO (id);
         const auto cc = ccOf (id);
@@ -325,86 +325,86 @@ TEST_CASE ("MIDI map: a CC on channel 16 and on channel 1 both reach the mapped 
 {
     Fixture f;
     auto& p = f.processor;
-    const auto cc = ccOf ("proto_mix");
+    const auto cc = ccOf ("mix");
     send (p, { { 16, cc, 127 } });
-    CHECK (value (p, "proto_mix") == Catch::Approx (1.0f));
+    CHECK (value (p, "mix") == Catch::Approx (1.0f));
     send (p, { { 1, cc, 0 } });
-    CHECK (value (p, "proto_mix") == Catch::Approx (0.0f));
+    CHECK (value (p, "mix") == Catch::Approx (0.0f));
     send (p, { { 9, cc, 64 } });
-    CHECK (value (p, "proto_mix") == Catch::Approx (64.0f / 127.0f));
+    CHECK (value (p, "mix") == Catch::Approx (64.0f / 127.0f));
 }
 
 TEST_CASE ("MIDI map: a learned mapping overrides the default, and forgetting brings it back", "[midi][midimap]")
 {
     Fixture f;
     auto& p = f.processor;
-    const auto cc = ccOf ("proto_wet_time");
-    CHECK (p.midiState()["defaults"]["proto_wet_time"].toString() == "CC " + juce::String (cc));
+    const auto cc = ccOf ("wet_time");
+    CHECK (p.midiState()["defaults"]["wet_time"].toString() == "CC " + juce::String (cc));
 
-    p.midiLearn ("proto_wet_time");
+    p.midiLearn ("wet_time");
     send (p, { { 1, 40, 10 } });
-    CHECK (p.midiState()["defaults"]["proto_wet_time"].isVoid());
+    CHECK (p.midiState()["defaults"]["wet_time"].isVoid());
     send (p, { { 1, 40, 0 } });
     send (p, { { 1, cc, 127 } });   // the default no longer moves it
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (0.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (0.0f));
     // Other controls keep their defaults.
-    send (p, { { 1, ccOf ("proto_mix"), 127 } });
-    CHECK (value (p, "proto_mix") == Catch::Approx (1.0f));
+    send (p, { { 1, ccOf ("mix"), 127 } });
+    CHECK (value (p, "mix") == Catch::Approx (1.0f));
 
-    p.midiForget ("proto_wet_time");
+    p.midiForget ("wet_time");
     send (p, { { 1, cc, 127 } });
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (1.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (1.0f));
 
-    p.midiLearn ("proto_wet_time");
+    p.midiLearn ("wet_time");
     send (p, { { 1, 40, 10 } });
     p.midiForgetAll();   // "clear all" restores every default
     send (p, { { 1, cc, 0 } });
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (0.0f));
-    CHECK (p.midiState()["defaults"]["proto_wet_time"].toString() == "CC " + juce::String (cc));
+    CHECK (value (p, "wet_time") == Catch::Approx (0.0f));
+    CHECK (p.midiState()["defaults"]["wet_time"].toString() == "CC " + juce::String (cc));
 }
 
 TEST_CASE ("MIDI map: a learned CC is taken over on its channel; the default still works on others", "[midi][midimap]")
 {
     Fixture f;
     auto& p = f.processor;
-    REQUIRE (ccOf ("proto_wet_time") == 14);
-    p.midiLearn ("proto_mix");
+    REQUIRE (ccOf ("wet_time") == 14);
+    p.midiLearn ("mix");
     send (p, { { 16, 14, 1 } });
-    REQUIRE (p.midiState()["mappings"]["proto_mix"][0].toString() == "CC 14 ch 16");
+    REQUIRE (p.midiState()["mappings"]["mix"][0].toString() == "CC 14 ch 16");
 
-    const auto before = value (p, "proto_wet_time");
+    const auto before = value (p, "wet_time");
     send (p, { { 16, 14, 127 } });
-    CHECK (value (p, "proto_mix") == Catch::Approx (1.0f));
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (before));   // Time does not move
+    CHECK (value (p, "mix") == Catch::Approx (1.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (before));   // Time does not move
 
     send (p, { { 1, 14, 127 } });
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (1.0f));     // channel 1 is still Time's default
-    CHECK (value (p, "proto_mix") == Catch::Approx (1.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (1.0f));     // channel 1 is still Time's default
+    CHECK (value (p, "mix") == Catch::Approx (1.0f));
 
     // Two learned controls may still share a CC.
-    p.midiLearn ("proto_wet_modify");
+    p.midiLearn ("wet_modify");
     send (p, { { 16, 14, 1 } });
     send (p, { { 16, 14, 100 } });
-    CHECK (value (p, "proto_mix") == Catch::Approx (100.0f / 127.0f));
-    CHECK (value (p, "proto_wet_modify") == Catch::Approx (100.0f / 127.0f));
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (1.0f));
+    CHECK (value (p, "mix") == Catch::Approx (100.0f / 127.0f));
+    CHECK (value (p, "wet_modify") == Catch::Approx (100.0f / 127.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (1.0f));
 
     // Clear all gives the default back on channel 16.
     p.midiForgetAll();
     send (p, { { 16, 14, 0 } });
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (0.0f));
+    CHECK (value (p, "wet_time") == Catch::Approx (0.0f));
 }
 
 TEST_CASE ("MIDI map: Note messages are not part of the map", "[midi][midimap]")
 {
     Fixture f;
     auto& p = f.processor;
-    const auto before = value (p, "proto_wet_time");
+    const auto before = value (p, "wet_time");
     juce::AudioBuffer<float> audio (2, 64);
     audio.clear();
     juce::MidiBuffer midi;
-    midi.addEvent (juce::MidiMessage::noteOn (1, ccOf ("proto_wet_time"), static_cast<juce::uint8> (127)), 0);
+    midi.addEvent (juce::MidiMessage::noteOn (1, ccOf ("wet_time"), static_cast<juce::uint8> (127)), 0);
     p.processBlock (audio, midi);
     p.applyMidi();
-    CHECK (value (p, "proto_wet_time") == Catch::Approx (before));
+    CHECK (value (p, "wet_time") == Catch::Approx (before));
 }

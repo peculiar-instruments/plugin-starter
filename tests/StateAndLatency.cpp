@@ -45,3 +45,57 @@ TEST_CASE ("Every parameter survives save and reload", "[state]")
         CHECK (restoredParams[i]->getValue() == Catch::Approx (p->getValue()).margin (1e-4));
     }
 }
+
+// Projects saved before v1.0.0 used prototype IDs (proto_wet_time, proto_tune_rv_size, ...):
+// they load with their values and MIDI mappings.
+TEST_CASE ("A project saved with the prototype parameter IDs still loads", "[state]")
+{
+    PluginProcessor saved;
+    const auto setTo = [&saved] (const char* id, float normalised) {
+        for (auto* p : saved.getParameters())
+            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p); ranged->getParameterID() == id)
+                ranged->setValueNotifyingHost (normalised);
+    };
+    setTo ("wet_time", 0.2f);
+    setTo ("loop_on", 1.0f);
+    setTo ("fade_floor", 0.3f);
+    setTo ("reverb_algo", 1.0f);
+    setTo ("reverb_size", 0.8f);
+    saved.midiLearn ("wet_time");
+    juce::MidiBuffer teach;
+    teach.addEvent (juce::MidiMessage::controllerEvent (3, 40, 10), 0);
+    juce::AudioBuffer<float> audio (2, 64);
+    saved.processBlock (audio, teach);
+    saved.applyMidi();
+
+    juce::MemoryBlock block;
+    saved.getStateInformation (block);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (block.getData(), static_cast<int> (block.getSize()));
+    REQUIRE (xml != nullptr);
+    // Back to the prototype IDs, as an old project holds them.
+    auto old = xml->toString()
+                   .replace ("\"reverb_algo\"", "\"proto_tune_reverb\"")
+                   .replace ("\"reverb_", "\"proto_tune_rv_")
+                   .replace ("\"fade_floor\"", "\"proto_tune_fade_floor\"");
+    for (const auto* id : { "wet_time", "loop_on", "mix", "clock" })
+        old = old.replace ("\"" + juce::String (id) + "\"", "\"proto_" + juce::String (id) + "\"");
+    REQUIRE (old.contains ("\"proto_wet_time\""));
+    REQUIRE (old.contains ("\"proto_tune_rv_size\""));
+    juce::MemoryBlock oldBlock;
+    juce::AudioProcessor::copyXmlToBinary (*juce::parseXML (old), oldBlock);
+
+    PluginProcessor loaded;
+    loaded.setStateInformation (oldBlock.getData(), static_cast<int> (oldBlock.getSize()));
+    const auto value = [&loaded] (const char* id) {
+        for (auto* p : loaded.getParameters())
+            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p); ranged->getParameterID() == id)
+                return ranged->getValue();
+        return -1.0f;
+    };
+    CHECK (value ("wet_time") == Catch::Approx (0.2f).margin (0.01f));
+    CHECK (value ("loop_on") == 1.0f);
+    CHECK (value ("fade_floor") == Catch::Approx (0.3f).margin (0.02f));
+    CHECK (value ("reverb_algo") == 1.0f);
+    CHECK (value ("reverb_size") == Catch::Approx (0.8f).margin (0.01f));
+    CHECK (loaded.midiState()["mappings"]["wet_time"].size() == 1);
+}
