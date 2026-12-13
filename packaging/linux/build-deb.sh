@@ -8,7 +8,7 @@ BUILD="${BUILD:-build-linux}"
 VERSION=$(tr -d '[:space:]' < VERSION)
 ART="$BUILD/Pamplejuce_artefacts/Release"
 PKG="$BUILD/deb/${SLUG}_${VERSION}_amd64"
-OPT="/opt/peculiar-instruments/${SLUG}"
+OPT="/opt/${COMPANY_SLUG}/${SLUG}"
 scripts/container/cmake-build.sh "$BUILD" Release Pamplejuce_Standalone Pamplejuce_VST3
 rm -rf "$PKG"
 mkdir -p "$PKG/DEBIAN" "$PKG$OPT" "$PKG/usr/bin" "$PKG/usr/lib/vst3" "$PKG/usr/share/applications" "$PKG/usr/share/icons/hicolor/512x512/apps"
@@ -21,7 +21,7 @@ cat > "$PKG/usr/share/applications/$SLUG.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=$PRODUCT_NAME
-Comment=Peculiar Instruments
+Comment=$COMPANY_NAME
 Exec=/usr/bin/$SLUG
 Icon=$SLUG
 Categories=AudioVideo;Audio;
@@ -30,7 +30,7 @@ cat > "$PKG/DEBIAN/control" <<CONTROL
 Package: $SLUG
 Version: ${VERSION}
 Architecture: amd64
-Maintainer: Peculiar Instruments
+Maintainer: $COMPANY_NAME
 Depends: libc6 (>= 2.38), libasound2t64 | libasound2, libfreetype6, libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0
 Recommends: pipewire-jack | libjack-jackd2-0
 Description: $PRODUCT_NAME standalone app and VST3
