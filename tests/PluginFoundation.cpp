@@ -1,5 +1,5 @@
 #include "dsp/OutputGain.h"
-#include "params/Params.h"
+#include "capsules/Capsule.h"
 #include <PluginProcessor.h>
 #include <bit>
 #include <catch2/catch_approx.hpp>
@@ -53,7 +53,7 @@ juce::RangedAudioParameter& getParameter (PluginProcessor& processor, const char
 
 juce::RangedAudioParameter& getOutputGainParameter (PluginProcessor& processor)
 {
-    return getParameter (processor, params::outputGain.id);
+    return getParameter (processor, capsule::param::outputGain.id);
 }
 }
 
@@ -64,21 +64,21 @@ TEST_CASE ("Output gain is finite and sample-based at supported rates and block 
         const auto rampSamples = static_cast<std::size_t> (std::lround (rate * 0.020));
         const auto target = 0.75f * 0.5f;
         const auto halfGainDb = 20.0f * std::log10 (0.5f);
-        const auto reference = renderGain (rate, 1, params::outputGain.defaultValue, halfGainDb);
+        const auto reference = renderGain (rate, 1, capsule::param::outputGain.defaultValue, halfGainDb);
 
         for (const auto blockSize : blockSizes)
         {
             CAPTURE (rate, blockSize);
-            const auto unity = renderGain (rate, blockSize, params::outputGain.defaultValue, params::outputGain.defaultValue);
+            const auto unity = renderGain (rate, blockSize, capsule::param::outputGain.defaultValue, capsule::param::outputGain.defaultValue);
             REQUIRE (unity == std::vector<float> (unity.size(), 0.75f));
 
-            const auto minimum = renderGain (rate, blockSize, params::outputGain.minimum, params::outputGain.minimum);
-            REQUIRE (minimum.back() == Approx (0.75f * std::pow (10.0f, params::outputGain.minimum / 20.0f)));
+            const auto minimum = renderGain (rate, blockSize, capsule::param::outputGain.minimum, capsule::param::outputGain.minimum);
+            REQUIRE (minimum.back() == Approx (0.75f * std::pow (10.0f, capsule::param::outputGain.minimum / 20.0f)));
 
-            const auto maximum = renderGain (rate, blockSize, params::outputGain.maximum, params::outputGain.maximum);
+            const auto maximum = renderGain (rate, blockSize, capsule::param::outputGain.maximum, capsule::param::outputGain.maximum);
             REQUIRE (maximum.back() == 0.75f);
 
-            const auto ramp = renderGain (rate, blockSize, params::outputGain.defaultValue, halfGainDb);
+            const auto ramp = renderGain (rate, blockSize, capsule::param::outputGain.defaultValue, halfGainDb);
             REQUIRE (ramp == reference);
             REQUIRE (ramp.front() < 0.75f);
             REQUIRE (ramp[rampSamples / 2 - 1] == Approx (0.5625f).margin (0.00005f));
@@ -129,7 +129,7 @@ TEST_CASE ("Automatable output gain roundtrips in versioned processor state", "[
     PluginProcessor original;
     auto& parameter = getOutputGainParameter (original);
     CHECK (parameter.isAutomatable());
-    CHECK (parameter.convertFrom0to1 (parameter.getDefaultValue()) == Approx (params::outputGain.defaultValue));
+    CHECK (parameter.convertFrom0to1 (parameter.getDefaultValue()) == Approx (capsule::param::outputGain.defaultValue));
 
     const auto halfGainDb = 20.0f * std::log10 (0.5f);
     parameter.setValueNotifyingHost (parameter.convertTo0to1 (halfGainDb));
@@ -235,7 +235,7 @@ TEST_CASE ("Corrupt or non-finite state preserves the active gain", "[state]")
     processor.getStateInformation (state);
     auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), static_cast<int> (state.getSize()));
     REQUIRE (xml != nullptr);
-    auto* parameter = xml->getChildByAttribute ("id", params::outputGain.id);
+    auto* parameter = xml->getChildByAttribute ("id", capsule::param::outputGain.id);
     REQUIRE (parameter != nullptr);
 
     for (const auto* invalid : { "", "NaN", "inf", "-inf", "1e999", "-10dB", "-61", "1" })

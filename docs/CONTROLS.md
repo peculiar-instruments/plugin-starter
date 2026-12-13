@@ -6,7 +6,7 @@
 scripts/run-in-container.sh ./build-linux/Tests "[.write-controls-doc]"
 ```
 
-How the signal path works: [ARCHITECTURE.md](ARCHITECTURE.md). Default MIDI CCs: [`midi/midi-map.json`](../midi/midi-map.json).
+How the signal path works: [ARCHITECTURE.md](ARCHITECTURE.md). Default MIDI CCs: the capsule's `midi-map.json` (`source/capsules/<name>/midi-map.json`).
 
 ## Every parameter
 

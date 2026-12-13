@@ -1,7 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "params/MidiMap.h"
-#include "params/Params.h"
 #include <algorithm>
 #include <locale>
 #include <sstream>
@@ -25,13 +24,13 @@ struct ParameterBounds
 };
 
 constexpr auto parameterBounds = [] {
-    std::array<ParameterBounds, params::floats.size() + params::stepped.size() + params::bools.size()> bounds {};
+    std::array<ParameterBounds, capsule::param::floats.size() + capsule::param::stepped.size() + capsule::param::bools.size()> bounds {};
     std::size_t i = 0;
-    for (const auto* p : params::floats)
+    for (const auto* p : capsule::param::floats)
         bounds[i++] = { p->id, p->minimum, p->maximum };
-    for (const auto* p : params::stepped)
+    for (const auto* p : capsule::param::stepped)
         bounds[i++] = { p->id, 0.0f, static_cast<float> (p->count - 1) };
-    for (const auto* p : params::bools)
+    for (const auto* p : capsule::param::bools)
         bounds[i++] = { p->id, 0.0f, 1.0f };
     return bounds;
 }();
@@ -79,7 +78,7 @@ bool isValidState (const juce::XmlElement& xml)
 juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
-    for (const auto* p : params::floats)
+    for (const auto* p : capsule::param::floats)
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { p->id, p->versionHint }, p->name,
             juce::NormalisableRange<float> { p->minimum, p->maximum, 0.0f, p->skew },
@@ -87,7 +86,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
 
     // Stepped knobs are floats with whole-number steps, so the WebView knob drives them;
     // their text is the step name.
-    for (const auto* p : params::stepped)
+    for (const auto* p : capsule::param::stepped)
     {
         const auto* stepped = p;
         layout.add (std::make_unique<juce::AudioParameterFloat> (
@@ -107,14 +106,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout makeParameterLayout()
                 })));
     }
 
-    for (const auto* p : params::bools)
+    for (const auto* p : capsule::param::bools)
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { p->id, p->versionHint }, p->name, p->defaultValue));
     return layout;
 }
 
 // How MIDI moves each parameter, and its default CC, in getParameters() order. Both come
-// from midi/midi-map.json (params/MidiMap.h), which covers every parameter.
+// from the capsule's midi-map.json (params/MidiMap.h), which covers every parameter.
 static_assert (std::size (midimap::entries) <= engine::MidiLearn::maxControls,
     "midi-map.json: more host parameters than MidiLearn's 64-bit control mask holds");
 std::vector<engine::MidiControl> midiTargets (const juce::AudioProcessor& processor)
@@ -165,10 +164,25 @@ PluginProcessor::PluginProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       parameters (*this, nullptr, stateType, makeParameterLayout()),
-      outputGainValue (raw (parameters, params::outputGain.id)),
       learn (midiTargets (*this))
 {
+    const auto add = [this] (const auto* p) { values.emplace_back (p, &raw (parameters, p->id)); };
+    for (const auto* p : capsule::param::floats)
+        add (p);
+    for (const auto* p : capsule::param::stepped)
+        add (p);
+    for (const auto* p : capsule::param::bools)
+        add (p);
     startTimer (10);
+}
+
+float PluginProcessor::value (const void* parameter) const noexcept
+{
+    for (const auto& [key, atomic] : values)
+        if (key == parameter)
+            return atomic->load (std::memory_order_relaxed);
+    jassertfalse;
+    return 0.0f;
 }
 
 //==============================================================================
@@ -329,7 +343,7 @@ void PluginProcessor::changeProgramName (int index, const juce::String& newName)
 //==============================================================================
 void PluginProcessor::prepareToPlay (double sampleRate, int)
 {
-    outputGain.prepare (sampleRate, outputGainValue.load (std::memory_order_relaxed));
+    dsp.prepare (sampleRate, capsule::Capsule::read (getter()));
 }
 
 void PluginProcessor::releaseResources() {}
@@ -358,7 +372,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     if (getTotalNumInputChannels() == 1)
         buffer.copyFrom (1, 0, buffer, 0, 0, samples);
 
-    outputGain.process (left, right, left, right, samples, outputGainValue.load (std::memory_order_relaxed));
+    dsp.process (left, right, samples, capsule::Capsule::read (getter()));
 }
 
 void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)

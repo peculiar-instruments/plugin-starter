@@ -1,4 +1,4 @@
-# Reads midi/midi-map.json (the default CC map) and writes
+# Reads the capsule's midi-map.json (the default CC map, source/capsules/<name>/) and writes
 # MidiMapData.inc, the C++ table the plugin builds its default map from. The JSON is the
 # only copy: edit it, never the generated file. A malformed map stops the configure here;
 # source/params/MidiMap.h checks the table against the parameter list at compile time.
@@ -73,7 +73,7 @@ function(plugin_midi_map target json outdir)
     endforeach()
 
     file(CONFIGURE OUTPUT "${outdir}/MidiMapData.inc"
-        CONTENT "// Generated from midi/midi-map.json by midi/MidiMap.cmake. Do not edit.\n@lines@"
+        CONTENT "// Generated from the capsule's midi-map.json by midi/MidiMap.cmake. Do not edit.\n@lines@"
         @ONLY)
     target_include_directories(${target} INTERFACE "${outdir}")
 endfunction()

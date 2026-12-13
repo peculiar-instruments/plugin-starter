@@ -5,7 +5,7 @@ import { getNativeFunction } from "./index.js";
 // controller and it's mapped. Right-clicking the armed control again, or Escape, cancels.
 // The menu also forgets one control's mapping or all of them. Mapped controls wear a small
 // "CC 21" badge. Controls with nothing learned follow the default CC map
-// (midi/midi-map.json), shown in the menu; forgetting gives the default back. The plugin
+// (the capsule's midi-map.json), shown in the menu; forgetting gives the default back. The plugin
 // does the learning; this page only asks and shows.
 const learn = getNativeFunction("midiLearn");
 const cancelLearn = getNativeFunction("midiCancelLearn");

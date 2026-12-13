@@ -1,6 +1,6 @@
 #pragma once
 
-#include "dsp/OutputGain.h"
+#include "capsules/Capsule.h"
 #include "engine/MidiLearn.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -59,9 +59,17 @@ private:
     void receiveMidi (const juce::MidiBuffer& midi) noexcept;
     int parameterIndex (const juce::String& id) const;
 
+    // Current value of a capsule parameter, read lock-free on any thread.
+    float value (const void* parameter) const noexcept;
+    auto getter() const noexcept
+    {
+        return [this] (const auto& parameter) { return value (&parameter); };
+    }
+
     juce::AudioProcessorValueTreeState parameters;
-    const std::atomic<float>& outputGainValue;
-    dsp::OutputGain outputGain;
+    // (parameter table entry, its atomic value), built once in the constructor.
+    std::vector<std::pair<const void*, const std::atomic<float>*>> values;
+    capsule::Capsule dsp;
     engine::MidiLearn learn;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)

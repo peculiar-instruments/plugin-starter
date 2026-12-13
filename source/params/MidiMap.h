@@ -1,9 +1,9 @@
 #pragma once
 
-#include "Params.h"
+#include "../capsules/Capsule.h"
 #include <string_view>
 
-// The default MIDI CC map. The table comes from midi/midi-map.json, the only copy, which a
+// The default MIDI CC map. The table comes from the capsule's midi-map.json, the only copy, which a
 // controller setup tool can also read, so the two cannot drift. midi/MidiMap.cmake turns
 // the JSON into MidiMapData.inc at configure time; the checks below stop the build if the
 // map and the parameter list disagree.
@@ -93,12 +93,12 @@ namespace check
                 return false;
         return true;
     }
-    inline constexpr std::size_t hostParameters = params::floats.size() + params::stepped.size() + params::bools.size();
+    inline constexpr std::size_t hostParameters = capsule::param::floats.size() + capsule::param::stepped.size() + capsule::param::bools.size();
 }
 
-static_assert (check::allFit (params::floats), "midi-map.json: a knob is missing from the map, or is not continuous");
-static_assert (check::allFit (params::stepped), "midi-map.json: a stepped control is missing, is not a choice, or has the wrong number of options");
-static_assert (check::allFit (params::bools), "midi-map.json: an on/off control is missing from the map, or is not a toggle or trigger");
+static_assert (check::allFit (capsule::param::floats), "midi-map.json: a knob is missing from the map, or is not continuous");
+static_assert (check::allFit (capsule::param::stepped), "midi-map.json: a stepped control is missing, is not a choice, or has the wrong number of options");
+static_assert (check::allFit (capsule::param::bools), "midi-map.json: an on/off control is missing from the map, or is not a toggle or trigger");
 static_assert (check::distinct(), "midi-map.json: a CC or an id is used twice");
 static_assert (check::inRange(), "midi-map.json: a CC is outside 0-127");
 // Every parameter has an entry and none repeats, so equal counts mean no entry is left over

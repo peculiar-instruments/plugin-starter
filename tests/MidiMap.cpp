@@ -1,4 +1,4 @@
-// The default CC map (midi/midi-map.json, docs/SPEC.md "MIDI control"): one entry per host
+// The default CC map (the capsule's midi-map.json, docs/SPEC.md "MIDI control"): one entry per host
 // parameter, no CC twice, every channel, and learned mappings overriding the default until
 // forgotten. How each kind of control reacts is tested on the engine in MidiLearn.cpp.
 
@@ -55,9 +55,9 @@ struct Fixture
     PluginProcessor processor;
 };
 
-// juce::File, not std::filesystem: Apple marks std::filesystem unavailable below macOS 10.15,
-// and the plugin targets earlier.
-const auto mapFile = juce::File (__FILE__).getParentDirectory().getParentDirectory().getChildFile ("midi").getChildFile ("midi-map.json");
+// The capsule's map, as CMakeLists.txt built it (CAPSULE_MIDI_MAP). juce::File, not
+// std::filesystem: Apple marks std::filesystem unavailable below macOS 10.15.
+const auto mapFile = juce::File (CAPSULE_MIDI_MAP);
 }
 
 TEST_CASE ("MIDI map: every host parameter has exactly one entry, and every entry is a host parameter", "[midi][midimap]")

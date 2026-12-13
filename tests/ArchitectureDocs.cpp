@@ -1,4 +1,4 @@
-#include "params/Params.h"
+#include "capsules/Capsule.h"
 #include <PluginProcessor.h>
 #include <catch2/catch_test_macros.hpp>
 #include <sstream>
@@ -16,7 +16,7 @@ const char* kind (juce::RangedAudioParameter& parameter)
 {
     if (dynamic_cast<juce::AudioParameterBool*> (&parameter) != nullptr)
         return "Switch";
-    for (const auto* stepped : params::stepped)
+    for (const auto* stepped : capsule::param::stepped)
         if (parameter.getParameterID() == stepped->id)
             return "Steps";
     return "Knob";
@@ -36,7 +36,7 @@ std::string controlsDoc()
     out << "# Controls reference\n\n"
         << "**Generated from the plugin. Do not edit by hand.** It is regenerated when someone runs this, not on every build, so it can be behind the code:\n\n"
         << "```bash\nscripts/run-in-container.sh ./build-linux/Tests \"[.write-controls-doc]\"\n```\n\n"
-        << "How the signal path works: [ARCHITECTURE.md](ARCHITECTURE.md). Default MIDI CCs: [`midi/midi-map.json`](../midi/midi-map.json).\n\n";
+        << "How the signal path works: [ARCHITECTURE.md](ARCHITECTURE.md). Default MIDI CCs: the capsule's `midi-map.json` (`source/capsules/<name>/midi-map.json`).\n\n";
 
     out << "## Every parameter\n\n| Control | Id | Type | Range | Default |\n|---|---|---|---|---|\n";
     for (auto* p : processor.getParameters())

@@ -38,7 +38,7 @@ constexpr int midiSlot (int channel, int controller) noexcept { return channel *
 constexpr int midiChannelOf (int slot) noexcept { return slot / midiControllers; }
 constexpr int midiControllerOf (int slot) noexcept { return slot % midiControllers; }
 
-// How a CC moves each kind of control. Set by the kind in midi/midi-map.json. Toggles flip on
+// How a CC moves each kind of control. Set by the kind in the capsule's midi-map.json. Toggles flip on
 // each press rather than following the value, which drifts out of step with the controller
 // (defaults that start on, mouse changes, project loads, one control on several pages).
 enum class MidiTarget

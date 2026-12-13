@@ -30,6 +30,10 @@ set(BUNDLE_ID "com.peculiarinstruments.pluginstarter")
 set(PLUGIN_MANUFACTURER_CODE "Pcul")
 set(PLUGIN_CODE "Pstr")
 
+# The capsule this plugin builds: its parameters, DSP, UI and midi-map.json. Change it together
+# with the alias in source/capsules/Capsule.h.
+set(CAPSULE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/source/capsules/example")
+
 # Change me! Set the plugin formats you want built
 # Valid choices: AAX Unity VST VST3 AU AUv3 Standalone
 set(FORMATS Standalone AU VST3 AUv3)
@@ -111,9 +115,9 @@ pamplejuce_shared_code_defaults()
 file(GLOB_RECURSE SourceFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/source/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/source/*.h")
 target_sources(SharedCode INTERFACE ${SourceFiles})
 
-# The default MIDI CC map, generated from midi/midi-map.json (validated at configure time).
+# The default MIDI CC map, generated from the capsule's midi-map.json (validated at configure time).
 include("${CMAKE_CURRENT_SOURCE_DIR}/midi/MidiMap.cmake")
-plugin_midi_map(SharedCode "${CMAKE_CURRENT_SOURCE_DIR}/midi/midi-map.json" "${CMAKE_CURRENT_BINARY_DIR}/generated")
+plugin_midi_map(SharedCode "${CAPSULE_DIR}/midi-map.json" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 # Adds a BinaryData target for embedding assets into the binary
 juce_add_binary_data(PluginUI
@@ -126,6 +130,8 @@ juce_add_binary_data(PluginUI
         source/ui/rotary.js
         source/ui/midi.js
         source/ui/knob.png
+        # The capsule's controls
+        "${CAPSULE_DIR}/ui/capsule.js"
         JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js)
 set_target_properties(PluginUI PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
@@ -145,6 +151,8 @@ target_compile_definitions(SharedCode
 
     # lets the app known if we're Debug or Release
     CMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
+    # The capsule's MIDI map, for the test that compares it with the built table
+    CAPSULE_MIDI_MAP="${CAPSULE_DIR}/midi-map.json"
     VERSION="${CURRENT_VERSION}"
 
 )

@@ -1,5 +1,5 @@
 // Loads a built VST3 as a host would, with no editor open, sends a sweep of one CC (default
-// 85, Output Gain in midi/midi-map.json) on channel 16 into process() from an audio thread,
+// 85, Output Gain in the example capsule's midi-map.json) on channel 16 into process() from an audio thread,
 // watches every parameter, and reports which threads
 // the plug-in used to tell the host about the changes. A VST3 plug-in may call the host's
 // IComponentHandler (beginEdit / performEdit / endEdit) only from the host's UI thread;
