@@ -13,7 +13,8 @@ const decimalNumber = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 // value; the default sets it as one gesture.
 //
 // Returns { entry, open, close }: put `entry` beside the readout (it starts hidden, and is
-// shown in the readout's place while open). Call open() for keyboard activation.
+// shown in the readout's place while open). Call open() for keyboard activation. The
+// default class, value-entry, has plain styles in style.css; restyle it per control.
 export function createValueEntry(state, { readout, parse = undefined, accepts = () => true, commit = undefined, className = "value-entry" }) {
   const entry = document.createElement("input");
   entry.className = className;
@@ -53,7 +54,6 @@ export function createValueEntry(state, { readout, parse = undefined, accepts = 
   entry.addEventListener("blur", () => close(false));
   entry.addEventListener("input", () => entry.removeAttribute("aria-invalid"));
   entry.addEventListener("keydown", async event => {
-    event.stopPropagation?.();
     if (event.key === "Escape") {
       event.preventDefault();
       close(true);

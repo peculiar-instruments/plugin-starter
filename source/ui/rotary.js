@@ -68,7 +68,11 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   // divisions. The stylesheet draws them from this angle.
   dial.style.setProperty("--tick", `${270 / (stepCount && stepCount <= 12 ? stepCount : 10)}deg`);
 
-  let formatTicket = 0;
+  // At most one readout request in flight (format asks the plugin, and each reply is a
+  // message from the plugin to the page, as WebParameterSync limits): a render meanwhile
+  // asks once more when the reply comes, for the knob as it is then.
+  let asking = false;
+  let askAgain = false;
   // Steps when the knob is stepped and stepping now; 0 = continuous.
   const steps = () => (stepCount && snaps() ? stepCount : 0);
   const snap = normalised => (steps() ? Math.round(normalised * stepCount) / stepCount : normalised);
@@ -99,12 +103,29 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
       show(plain);
       return;
     }
-    // Keep the last readout until the new one arrives; only the latest request counts.
+    // Keep the last readout until the new one arrives.
     if (!value.textContent) show(plain);
-    const ticket = ++formatTicket;
-    Promise.resolve(format(normalised)).then(
-      text => { if (ticket === formatTicket) show(text || plain); },
-      () => { if (ticket === formatTicket) show(plain); });
+    describe();
+  }
+
+  function describe() {
+    if (asking) {
+      askAgain = true;
+      return;
+    }
+    asking = true;
+    const normalised = snap(state.getNormalisedValue());
+    const plain = displayText(normalised);
+    Promise.resolve()
+      .then(() => format(normalised))
+      .then(text => show(text || plain), () => show(plain))
+      .finally(() => {
+        asking = false;
+        if (askAgain) {
+          askAgain = false;
+          describe();
+        }
+      });
   }
 
   function show(text) {

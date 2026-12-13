@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
-// JUCE's interop library is loaded fresh from its text for each test (it reads
-// window.__JUCE__ when it loads). The page's own modules import each other, so they load
-// from their files.
+// JUCE's interop library loads from its text as a data: URL. Node caches a module by its
+// URL, so the same text loads once per run; a test that needs its own copy (one bound to its
+// own window.__JUCE__) changes the text. The page's own modules import each other, so they
+// load from their files; they keep no state between controls.
 async function importSource(path) {
   if (path.startsWith("../source/ui/")) return import(new URL(path, import.meta.url).href);
   const source = await readFile(new URL(path, import.meta.url));
@@ -104,6 +105,18 @@ test("rotary control sends balanced gestures and follows host automation", async
     assert.equal(entry.value, "-12");
     entry.trigger("keydown", { key: "Escape" });
     assert.equal(value.textContent, "-40.0 dB");
+    assert.equal(sent.length, 0);
+
+    // Alt-click on the readout resets; a keyboard click (detail 0) opens the box.
+    value.trigger("click", { altKey: true, detail: 1 });
+    assertGesture(Math.sqrt(0.75) * 80 - 80);
+    updateFromHost(-40);
+    value.trigger("click", { altKey: false, detail: 1 });
+    assert.equal(entry.hidden, true);
+    value.trigger("click", { altKey: false, detail: 0 });
+    assert.equal(entry.hidden, false);
+    entry.trigger("keydown", { key: "Escape" });
+    assert.equal(entry.hidden, true);
     assert.equal(sent.length, 0);
 
     // Option/Alt-click and double-click both reset to the default.
@@ -364,5 +377,90 @@ test("value entry works on any readout: plain numbers, the plugin's units, inval
     assert.equal(closed.entry.hidden, true);
   } finally {
     delete globalThis.document;
+  }
+});
+
+test("a knob keeps at most one readout request in flight, and asks again for the latest value", async () => {
+  const incoming = new Map();
+  globalThis.document = { createElement: element };
+  globalThis.window = {
+    __JUCE__: {
+      initialisationData: { __juce__sliders: ["burst"], __juce__functions: [], __juce__toggles: [], __juce__comboBoxes: [] },
+      backend: { addEventListener(name, callback) { incoming.set(name, callback); }, emitEvent() {} },
+    },
+  };
+  try {
+    const { getSliderState } = await importSource("../JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js");
+    const { createRotaryControl } = await importSource("../source/ui/rotary.js");
+    const replies = [];
+    let asked = 0;
+    const format = () => { ++asked; return new Promise(resolve => replies.push(resolve)); };
+    const control = createRotaryControl("burst", getSliderState("burst"), 0, [], format);
+    const value = control.children[2];
+    const receive = incoming.get("__juce__sliderburst");
+    receive({ eventType: "propertiesChanged", name: "Burst", label: "dB", start: 0, end: 100, interval: 0, skew: 1 });
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    await settle();
+    // A burst of values while the first request is out: no more requests until it answers.
+    for (let v = 1; v <= 30; ++v) receive({ eventType: "valueChanged", value: v });
+    await settle();
+    assert.equal(asked, 1);
+    replies.shift()("first");
+    await settle();
+    assert.equal(value.textContent, "first");
+    // Then exactly one more, for the knob as it is now.
+    assert.equal(asked, 2);
+    replies.shift()("30 dB");
+    await settle();
+    assert.equal(asked, 2);
+    assert.equal(value.textContent, "30 dB");
+  } finally {
+    delete globalThis.document;
+    delete globalThis.window;
+  }
+});
+
+test("pluginText asks the plugin for readouts and positions, and loading it calls nothing", async () => {
+  const sent = [];
+  const incoming = new Map();
+  globalThis.window = {
+    __JUCE__: {
+      initialisationData: { __juce__sliders: [], __juce__functions: ["describeParameters", "positionForText"], __juce__toggles: [], __juce__comboBoxes: [] },
+      backend: {
+        addEventListener(name, callback) { incoming.set(name, callback); },
+        emitEvent(name, event) { sent.push({ name, ...event }); },
+      },
+    },
+  };
+  try {
+    // plugin-text.js imports ./index.js, which the build puts beside it: give it JUCE's.
+    const juce = await readFile(new URL("../JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js", import.meta.url));
+    // Its own copy (a data: URL module is cached by its text), so its promise handler
+    // listens on this test's window.
+    const juceUrl = `data:text/javascript;base64,${Buffer.concat([juce, Buffer.from("\n// plugin-text test\n")]).toString("base64")}`;
+    const source = (await readFile(new URL("../source/ui/plugin-text.js", import.meta.url), "utf8")).replace("./index.js", juceUrl);
+    const { pluginText } = await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
+    assert.equal(sent.length, 0);
+
+    const { format, parse } = pluginText("delay_time");
+    assert.equal(sent.length, 0);
+    const complete = incoming.get("__juce__complete");
+
+    const shown = format(0.3);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    // emitEvent("__juce__invoke", { name, params, resultId }): the function name wins the spread.
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].name, "describeParameters");
+    assert.deepEqual(sent[0].params, [["delay_time"]]);
+    complete({ promiseId: sent[0].resultId, result: { delay_time: "340 ms" } });
+    assert.equal(await shown, "340 ms");
+
+    const position = parse("2.5 s");
+    assert.equal(sent[1].name, "positionForText");
+    assert.deepEqual(sent[1].params, ["delay_time", "2.5 s"]);
+    complete({ promiseId: sent[1].resultId, result: 0.8 });
+    assert.equal(await position, 0.8);
+  } finally {
+    delete globalThis.window;
   }
 });
