@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Print a short-lived (1 hour) GitHub App installation token for peculiar-instruments/time-looper.
+# Print a short-lived (1 hour) GitHub App installation token for the repo below.
 # Needs the App's private key at $CFG/app.pem and its id at $CFG/app.json
 # (written by the App creation step). Use: export GH_TOKEN=$(scripts/agent-token.sh)
 set -euo pipefail
-REPO="${REPO:-peculiar-instruments/time-looper}"
-CFG="${CFG:-$HOME/.config/time-looper-agent-app}"
+# The plugin's GitHub repo, as owner/name. Set it when the plugin has its own repo.
+REPO="${REPO:-OWNER/REPO}"
+[ "$REPO" != "OWNER/REPO" ] || { echo "Set REPO in scripts/agent-token.sh (or REPO=owner/name)" >&2; exit 1; }
+CFG="${CFG:-$HOME/.config/peculiar-agent-app}"
 APP_ID=$(python3 -c "import json;print(json.load(open('$CFG/app.json'))['id'])")
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 now=$(date +%s)

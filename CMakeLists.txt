@@ -13,22 +13,22 @@ include(PamplejuceMacOS)
 # Couple tweaks that IMO should be JUCE defaults
 include(JUCEDefaults)
 
-# Change me!
-# This is the internal name of the project and the name of JUCE's shared code target
-# Note: This cannot have spaces (it may be 2024, but you can't have it all!)
-# Worry not, JUCE's PRODUCT_NAME can have spaces (and is what DAWs display)
+# The plugin's identity: the only place it is set. Scripts read these lines
+# (scripts/identity.sh), so keep each as set(NAME "value") on one line. Change PRODUCT_NAME,
+# BUNDLE_ID and PLUGIN_CODE for each new plugin (README.md); never change them once released.
+#
+# PROJECT_NAME is the internal CMake target name (no spaces). It appears only in build
+# output (Pamplejuce_artefacts, Pamplejuce_VST3), never in a host, so it stays.
 set(PROJECT_NAME "Pamplejuce")
-
-# Worry not, JUCE's PRODUCT_NAME can have spaces (and is what DAWs will display)
-# You can also just have it be the same thing as PROJECT_NAME
-# You may want to append the major version on the end of this (and PROJECT_NAME) ala:
-#   set(PROJECT_NAME "MyPlugin_v${MAJOR_VERSION}")
-# Doing so enables major versions to show up in IDEs and DAWs as separate plugins
-# allowing you to change parameters and behavior without breaking existing user projects
-set(PRODUCT_NAME "Time Looper")
-
+# What DAWs display, and the bundle file names (Plugin Starter.vst3).
+set(PRODUCT_NAME "Plugin Starter")
 set(COMPANY_NAME "Peculiar Instruments")
-set(BUNDLE_ID "com.peculiarinstruments.timelooper")
+# Also the CLAP id.
+set(BUNDLE_ID "com.peculiarinstruments.pluginstarter")
+# Four characters each. The manufacturer code is the company's, the same for every plugin.
+# The plugin code must differ from every other plugin of the company's (Time Looper is TmLp).
+set(PLUGIN_MANUFACTURER_CODE "Pcul")
+set(PLUGIN_CODE "Pstr")
 
 # Change me! Set the plugin formats you want built
 # Valid choices: AAX Unity VST VST3 AU AUv3 Standalone
@@ -77,8 +77,8 @@ juce_add_plugin("${PROJECT_NAME}"
     # On MacOS, plugin is copied to /Users/yourname/Library/Audio/Plug-Ins/
     COPY_PLUGIN_AFTER_BUILD TRUE
 
-    PLUGIN_MANUFACTURER_CODE Pcul
-    PLUGIN_CODE TmLp
+    PLUGIN_MANUFACTURER_CODE "${PLUGIN_MANUFACTURER_CODE}"
+    PLUGIN_CODE "${PLUGIN_CODE}"
     # MIDI in for MIDI learn: an AU "MIDI-controlled effect" (aumf); an aufx effect gets no
     # MIDI (docs/SPEC.md, MIDI control). Still an audio effect slot in Logic.
     NEEDS_MIDI_INPUT TRUE

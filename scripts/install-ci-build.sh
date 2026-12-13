@@ -12,12 +12,15 @@
 # previous install of the same plugin. Exits non-zero if anything fails,
 # including auval.
 #
-# Needs: macOS, the GitHub CLI (gh) signed in. Set TL_REPO=owner/name to use
+# Needs: macOS, the GitHub CLI (gh) signed in. Set CI_REPO=owner/name to use
 # another copy of the repo.
 
 set -euo pipefail
 
-REPO="${TL_REPO:-thegdyne/time-looper}"
+# The GitHub repo whose CI builds to install, as owner/name. Set it when the plugin has its
+# own repo.
+REPO="${CI_REPO:-OWNER/REPO}"
+[ "$REPO" != "OWNER/REPO" ] || { echo "Set REPO in scripts/install-ci-build.sh (or CI_REPO=owner/name)" >&2; exit 1; }
 WORKFLOW="build_and_test.yml"
 ARTIFACT_SUFFIX="-macOS.zip"
 AU_DIR="$HOME/Library/Audio/Plug-Ins/Components"
@@ -96,7 +99,7 @@ gh api "repos/$REPO/actions/runs/$run_id" \
 
 # ---- Download and unpack --------------------------------------------------
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/time-looper-ci.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/plugin-ci.XXXXXX")
 keep_work=1
 cleanup() {
     if [ "$keep_work" -eq 0 ]; then rm -rf "$work"; else echo "Files kept in $work" >&2; fi

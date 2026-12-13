@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
-# The only way to run anything in the time-looper-build image (packaging/linux/Containerfile).
+# The only way to run anything in the peculiar-juce-build image (packaging/linux/Containerfile).
 #
 #   scripts/run-in-container.sh <command> [args...]      e.g. ./build-linux/Tests "[midi]"
 #
 # - The repo is mounted with :z (a shared SELinux label). Never :Z: that gives the folder a
 #   label private to one container, and two containers relabelled it under each other.
 # - One container at a time: a second run waits on build-linux/.lock instead of colliding.
-# - ccache lives in ~/.cache/ccache-time-looper, so unchanged files never compile again.
+# - ccache lives in ~/.cache/ccache-peculiar-juce, so unchanged files never compile again.
+# - The image and the cache are shared by every plugin made from this starter.
 # - BUILD and PLUGIN_LTO are passed in when set.
 # Prints the elapsed time at the end.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# -gt 0 ]] || { echo "usage: scripts/run-in-container.sh <command> [args...]" >&2; exit 2; }
-IMAGE=time-looper-build
-CACHE="$HOME/.cache/ccache-time-looper"
+IMAGE=peculiar-juce-build
+CACHE="$HOME/.cache/ccache-peculiar-juce"
 mkdir -p "$CACHE" build-linux
 if ! podman image exists "$IMAGE"; then
     echo "building the $IMAGE image first (about 5 minutes)"

@@ -1,37 +1,40 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-# Run through scripts/release.sh. BUILD chooses the build folder.
+# Run through scripts/release.sh. BUILD chooses the build folder. Names come from
+# CMakeLists.txt (scripts/identity.sh).
+source scripts/identity.sh
 BUILD="${BUILD:-build-linux}"
 VERSION=$(tr -d '[:space:]' < VERSION)
 ART="$BUILD/Pamplejuce_artefacts/Release"
-PKG="$BUILD/deb/time-looper_${VERSION}_amd64"
+PKG="$BUILD/deb/${SLUG}_${VERSION}_amd64"
+OPT="/opt/peculiar-instruments/${SLUG}"
 scripts/container/cmake-build.sh "$BUILD" Release Pamplejuce_Standalone Pamplejuce_VST3
 rm -rf "$PKG"
-mkdir -p "$PKG/DEBIAN" "$PKG/opt/peculiar-instruments/time-looper" "$PKG/usr/bin" "$PKG/usr/lib/vst3" "$PKG/usr/share/applications" "$PKG/usr/share/icons/hicolor/512x512/apps"
-cp "$ART/Standalone/Time Looper" "$PKG/opt/peculiar-instruments/time-looper/time-looper"
-printf '#!/bin/sh\nexport LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/pipewire-0.3/jack${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\nexec /opt/peculiar-instruments/time-looper/time-looper "$@"\n' > "$PKG/usr/bin/time-looper"
-chmod 755 "$PKG/usr/bin/time-looper"
-cp -r "$ART/VST3/Time Looper.vst3" "$PKG/usr/lib/vst3/"
-cp packaging/icon.png "$PKG/usr/share/icons/hicolor/512x512/apps/time-looper.png"
-cat > "$PKG/usr/share/applications/time-looper.desktop" <<DESKTOP
+mkdir -p "$PKG/DEBIAN" "$PKG$OPT" "$PKG/usr/bin" "$PKG/usr/lib/vst3" "$PKG/usr/share/applications" "$PKG/usr/share/icons/hicolor/512x512/apps"
+cp "$ART/Standalone/$PRODUCT_NAME" "$PKG$OPT/$SLUG"
+printf '#!/bin/sh\nexport LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu/pipewire-0.3/jack${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\nexec %s/%s "$@"\n' "$OPT" "$SLUG" > "$PKG/usr/bin/$SLUG"
+chmod 755 "$PKG/usr/bin/$SLUG"
+cp -r "$ART/VST3/$PRODUCT_NAME.vst3" "$PKG/usr/lib/vst3/"
+cp packaging/icon.png "$PKG/usr/share/icons/hicolor/512x512/apps/$SLUG.png"
+cat > "$PKG/usr/share/applications/$SLUG.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=Time Looper
-Comment=Peculiar Instruments PI-001
-Exec=/usr/bin/time-looper
-Icon=time-looper
+Name=$PRODUCT_NAME
+Comment=Peculiar Instruments
+Exec=/usr/bin/$SLUG
+Icon=$SLUG
 Categories=AudioVideo;Audio;
 DESKTOP
 cat > "$PKG/DEBIAN/control" <<CONTROL
-Package: time-looper
+Package: $SLUG
 Version: ${VERSION}
 Architecture: amd64
 Maintainer: Peculiar Instruments
 Depends: libc6 (>= 2.38), libasound2t64 | libasound2, libfreetype6, libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0
 Recommends: pipewire-jack | libjack-jackd2-0
-Description: Time Looper standalone app and VST3
+Description: $PRODUCT_NAME standalone app and VST3
 CONTROL
 dpkg-deb --build --root-owner-group "$PKG"
-tar -C "$ART/VST3" -czf "$BUILD/time-looper-${VERSION}-vst3-linux.tar.gz" "Time Looper.vst3"
+tar -C "$ART/VST3" -czf "$BUILD/${SLUG}-${VERSION}-vst3-linux.tar.gz" "$PRODUCT_NAME.vst3"
 ls -l "$BUILD/deb/"*.deb "$BUILD/"*.tar.gz
