@@ -1,4 +1,6 @@
 import { getNativeFunction, getSliderState, getToggleState } from "./index.js";
+import { pluginText } from "./plugin-text.js";
+import { createValueEntry } from "./value-entry.js";
 
 // REEL's panel, ported from reel-uc4-prototype.html: a parameter-driven tape-machine canvas on
 // the left and a Faderfox UC4 dock on the right, laid out like the hardware: encoders E1-E4
@@ -6,6 +8,9 @@ import { getNativeFunction, getSliderState, getToggleState } from "./index.js";
 // buttons B1-B8 and the crossfader F9. Every control is a host parameter through the WebView
 // bridge and carries data-param for MIDI learn (midi.js). The CC under each control is its
 // default from midi-map.json (the plugin's midiState).
+//
+// Each encoder, fader and F9 shows the plugin's readout (plugin-text.js), and takes a typed
+// value: double-click it, type ("2.5 s", "800 Hz", "1.2k", "-6"), Enter (value-entry.js).
 //
 // The canvas: drag across it for Spray, up and down for Pitch; hold a capstan for Tape Stop.
 // Focus View (B7) folds the dock into a rail and shows each change as a toast.
@@ -105,6 +110,11 @@ html, body { background: var(--r-bg); }
 .uc4-xfade .fill { position: absolute; top: 0; bottom: 0; left: 0; background: var(--r-oxide); border-radius: 5px; pointer-events: none; }
 .uc4-xfade .thumb { position: absolute; top: -4px; width: 14px; height: 16px; background: #d9dee8; border: 1px solid #111; border-radius: 3px; transform: translateX(-50%); pointer-events: none; }
 .uc4-xfade[data-locked="true"] .track { cursor: not-allowed; opacity: .5; }
+.enc-val, .fader-val, .uc4-xfade .val { cursor: text; }
+.reel-entry { width: 100%; height: 12px; padding: 0 2px; font: 8px/12px var(--r-mono); color: var(--r-cyan); background: #0a0b0d;
+  border: 1px solid var(--r-oxide); border-radius: 2px; text-align: center; }
+.fader .reel-entry { width: 30px; font-size: 7px; }
+.uc4-xfade .reel-entry { width: 64px; height: 13px; font-size: 9px; }
 `;
 
 const clamp01 = v => Math.max(0, Math.min(1, v));
@@ -159,6 +169,45 @@ function dragParameter(element, state, { axis, absolute = false, locked = () => 
     });
 }
 
+// The plugin's readout, tightened to fit the dock: no space before the unit, kHz as k,
+// Density's "grains/s" left to its label ("340ms", "+6.0dB", "12.0k", "10.0"). The typing
+// box starts from this text, and the plugin reads it back as it is (a bare number is in
+// the knob's own unit).
+const compact = text => text.replace(/ kHz$/, "k").replace(/ grains\/s$/, "").replace(/ (ms|s|Hz|dB|%|st|x)$/, "$1");
+
+// Keeps `element` showing the plugin's readout for `id`, with the same rule as rotary.js:
+// at most one request in flight, one more for the latest value when it answers, and a
+// request unanswered for a second doesn't stop it. Shows `fallback()` until the first reply.
+function liveReadout(element, state, id, fallback) {
+  const { format } = pluginText(id);
+  let asking = false, askAgain = false, request = 0;
+  const describe = () => {
+    if (asking) { askAgain = true; return; }
+    asking = true;
+    const mine = ++request;
+    const done = () => {
+      if (mine !== request || !asking) return;
+      asking = false;
+      if (askAgain) { askAgain = false; describe(); }
+    };
+    const timer = setTimeout(done, 1000);
+    Promise.resolve()
+      .then(() => format())
+      .then(text => { if (mine === request) element.textContent = text ? compact(text) : fallback(); },
+            () => { if (mine === request) element.textContent = fallback(); })
+      .finally(() => { clearTimeout(timer); done(); });
+  };
+  if (!element.textContent) element.textContent = fallback();
+  state.valueChangedEvent.addListener(describe);
+  describe();
+}
+
+// A typing box in place of `readout` while it's open.
+function addEntry(readout, state, id) {
+  const { entry } = createValueEntry(state, { readout, parse: pluginText(id).parse, className: "value-entry reel-entry" });
+  readout.after(entry);
+}
+
 function createEncoder([id, tag, label], state, defaultNormalised, cc) {
   const cell = document.createElement("div");
   cell.className = "enc";
@@ -180,9 +229,11 @@ function createEncoder([id, tag, label], state, defaultNormalised, cc) {
 
   dragParameter(knob, state, { axis: "knob" });
   knob.addEventListener("dblclick", () => setNormalised(state, defaultNormalised));
+  value.title = "Double-click to type a value";
+  liveReadout(value, state, id, () => formatValue(state));
+  addEntry(value, state, id);
   const render = () => {
     pointer.style.transform = `rotate(${-135 + state.getNormalisedValue() * 270}deg)`;
-    value.textContent = formatValue(state);
   };
   state.valueChangedEvent.addListener(render);
   state.propertiesChangedEvent.addListener(render);
@@ -238,11 +289,13 @@ function createFader([id, tag, label], state, defaultNormalised, cc) {
 
   dragParameter(track, state, { axis: "y", absolute: true });
   track.addEventListener("dblclick", () => setNormalised(state, defaultNormalised));
+  value.title = "Double-click to type a value";
+  liveReadout(value, state, id, () => formatValue(state));
+  addEntry(value, state, id);
   const render = () => {
     const pct = state.getNormalisedValue() * 100;
     fill.style.height = `${pct}%`;
     thumb.style.bottom = `${pct}%`;
-    value.textContent = formatValue(state);
   };
   state.valueChangedEvent.addListener(render);
   state.propertiesChangedEvent.addListener(render);
@@ -260,11 +313,15 @@ function createCrossfader(state, defaultNormalised, cc, locked) {
   const track = box.querySelector(".track"), fill = box.querySelector(".fill"), thumb = box.querySelector(".thumb"), val = box.querySelector(".val");
   dragParameter(track, state, { axis: "x", absolute: true, locked });
   track.addEventListener("dblclick", () => { if (!locked()) setNormalised(state, defaultNormalised); });
+  val.title = "Double-click to type a value";
+  liveReadout(val, state, "dry_wet", () => formatValue(state));
+  // Wet Lock (B6) holds Dry / Wet against edits here too.
+  const { entry } = createValueEntry(state, { readout: val, parse: pluginText("dry_wet").parse, accepts: () => !locked(), className: "value-entry reel-entry" });
+  val.after(entry);
   const render = () => {
     const pct = state.getNormalisedValue() * 100;
     fill.style.width = `${pct}%`;
     thumb.style.left = `${pct}%`;
-    val.textContent = formatValue(state);
     box.dataset.locked = locked() ? "true" : "false";
   };
   state.valueChangedEvent.addListener(render);
