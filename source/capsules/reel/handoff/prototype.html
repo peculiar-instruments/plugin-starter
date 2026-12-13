@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>REEL - Granular Tape Delay (Faderfox UC4)</title>
+<style>
+  :root {
+    --bg: #0c0d0f;
+    --panel: #14161a;
+    --dock: #181a1f;
+    --dock-border: #2a2e36;
+    --text: #e2e5ea;
+    --muted: #7c8492;
+    --oxide: #d96b27;
+    --oxide-glow: rgba(217, 107, 39, 0.35);
+    --cyan: #38d6e8;
+    --green: #2ecc71;
+    --red: #e74c3c;
+    --led-bg: #1a0606;
+    --led-on: #ff2a2a;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); overflow: hidden;
+  }
+  #error-banner {
+    display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
+    background: #8b0000; color: #fff; font-family: var(--mono); font-size: 12px;
+    padding: 8px 14px; border-bottom: 2px solid #ff4d4d;
+  }
+  #midi-bar {
+    height: 40px; background: #101216; border-bottom: 1px solid var(--dock-border);
+    display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    font-size: 11px; font-family: var(--mono);
+  }
+  .brand-title { font-weight: 700; letter-spacing: 0.14em; color: var(--oxide); margin-right: 4px; }
+  .btn-bar {
+    background: #1f232b; color: var(--text); border: 1px solid #323844;
+    border-radius: 4px; padding: 4px 8px; font-family: var(--mono); font-size: 11px;
+    cursor: pointer; transition: background 0.12s, border-color 0.12s;
+  }
+  .btn-bar:hover { background: #2a303b; }
+  .btn-bar.active { background: #263a2e; border-color: var(--green); color: #b8f5cf; }
+  .btn-bar.learn-active { background: #3f2a14; border-color: var(--oxide); color: #ffd0ad; }
+  select.btn-bar { padding: 3px 6px; }
+  #midi-pill {
+    margin-left: auto; background: #171a20; border: 1px solid #2b303a;
+    border-radius: 999px; padding: 3px 10px; color: var(--muted);
+    min-width: 150px; text-align: center; white-space: nowrap;
+  }
+  #midi-pill.flash { color: var(--cyan); border-color: var(--cyan); }
+  #sandbox-notice {
+    display: none; background: #2b2112; border-bottom: 1px solid #6b4c1e;
+    color: #f3d299; font-size: 11px; padding: 5px 12px;
+    align-items: center; justify-content: space-between; font-family: var(--mono);
+  }
+  #workspace {
+    display: flex; width: 100%; height: calc(100% - 40px); position: relative;
+  }
+  #canvas-pane {
+    flex: 1 1 70%; position: relative; overflow: hidden; background: #090a0c;
+  }
+  #reel-canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+  #canvas-hud-top {
+    position: absolute; top: 12px; left: 12px; display: flex; gap: 8px; align-items: center;
+    pointer-events: none;
+  }
+  #focus-toggle-btn {
+    pointer-events: auto; background: rgba(20, 22, 26, 0.85); color: var(--text);
+    border: 1px solid var(--dock-border); border-radius: 4px; padding: 5px 9px;
+    font-family: var(--mono); font-size: 11px; cursor: pointer;
+  }
+  #focus-toggle-btn:hover { border-color: var(--oxide); }
+  #state-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .state-pill {
+    background: rgba(20, 22, 26, 0.82); border: 1px solid #2b303a; border-radius: 3px;
+    padding: 3px 7px; font-family: var(--mono); font-size: 10px; color: var(--muted);
+  }
+  .state-pill.on { border-color: var(--oxide); color: #ffcca8; }
+  .state-pill.freeze { border-color: var(--cyan); color: var(--cyan); }
+  #canvas-hint {
+    position: absolute; bottom: 10px; left: 12px; font-family: var(--mono);
+    font-size: 10px; color: rgba(180, 190, 205, 0.55); pointer-events: none;
+  }
+  #telemetry-toast {
+    position: absolute; bottom: 14px; right: 14px; background: rgba(16, 18, 22, 0.92);
+    border: 1px solid var(--oxide); border-radius: 4px; padding: 6px 10px;
+    font-family: var(--mono); font-size: 12px; color: #ffdec7;
+    opacity: 0; transform: translateY(6px); transition: opacity 0.15s, transform 0.15s;
+    pointer-events: none;
+  }
+  #telemetry-toast.show { opacity: 1; transform: translateY(0); }
+
+  /* UC4 Mirror Dock */
+  #uc4-dock {
+    width: 390px; min-width: 360px; max-width: 420px; background: var(--dock);
+    border-left: 1px solid var(--dock-border); display: flex; flex-direction: column;
+    padding: 10px 12px; gap: 8px; transition: width 0.2s ease, min-width 0.2s ease;
+    position: relative;
+  }
+  #uc4-dock.collapsed {
+    width: 36px; min-width: 36px; max-width: 36px; padding: 8px 4px; overflow: hidden;
+  }
+  #uc4-dock.collapsed .uc4-body { display: none; }
+  #rail-expand {
+    display: none; writing-mode: vertical-rl; text-orientation: mixed;
+    margin: auto; background: none; border: none; color: var(--muted);
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.2em; cursor: pointer;
+  }
+  #uc4-dock.collapsed #rail-expand { display: block; }
+  .uc4-body { display: flex; flex-direction: column; gap: 8px; height: 100%; }
+  .uc4-row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .uc4-led-strip {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #101215; border: 1px solid #262a32; border-radius: 4px; padding: 4px 10px;
+  }
+  .led-display {
+    background: var(--led-bg); border: 1px solid #3d1212; border-radius: 3px;
+    padding: 2px 10px; font-family: var(--mono); font-size: 18px; font-weight: 700;
+    letter-spacing: 0.22em; color: var(--led-on); text-shadow: 0 0 8px rgba(255, 42, 42, 0.7);
+  }
+  .led-sub { font-family: var(--mono); font-size: 9px; color: var(--muted); text-transform: uppercase; }
+
+  /* Encoder */
+  .enc-cell {
+    background: #13151a; border: 1px solid #252932; border-radius: 5px;
+    padding: 5px 4px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    position: relative;
+  }
+  .enc-cell.armed { border-color: var(--oxide); box-shadow: 0 0 0 1px var(--oxide); }
+  .enc-tag { font-family: var(--mono); font-size: 9px; color: var(--muted); }
+  .enc-knob {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #3a3f4a, #17191e 72%);
+    border: 2px solid #434956; position: relative; cursor: ns-resize;
+  }
+  .enc-pointer {
+    position: absolute; top: 4px; left: 50%; width: 2px; height: 12px;
+    background: var(--oxide); transform-origin: 50% 15px; margin-left: -1px; border-radius: 1px;
+  }
+  .enc-name { font-size: 9px; font-weight: 600; letter-spacing: 0.04em; text-align: center; }
+  .enc-val { font-family: var(--mono); font-size: 9px; color: var(--cyan); }
+  .enc-push {
+    width: 100%; background: #1d2028; border: 1px solid #303542; border-radius: 3px;
+    color: #c7cdd8; font-family: var(--mono); font-size: 8.5px; padding: 2px 3px;
+    cursor: pointer; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .enc-push:hover { border-color: var(--oxide); }
+  .enc-push.armed { border-color: var(--oxide); background: #382412; }
+
+  /* Faders */
+  #faders-grid {
+    display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px;
+    flex: 1; min-height: 120px; align-items: stretch;
+  }
+  .fader-col {
+    background: #13151a; border: 1px solid #242830; border-radius: 4px;
+    padding: 4px 2px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  .fader-col.armed { border-color: var(--oxide); }
+  .fader-track {
+    width: 8px; flex: 1; background: #0a0b0d; border: 1px solid #2c313b;
+    border-radius: 4px; position: relative; cursor: ns-resize;
+  }
+  .fader-fill {
+    position: absolute; bottom: 0; left: 0; right: 0; background: var(--oxide);
+    border-radius: 3px; pointer-events: none;
+  }
+  .fader-thumb {
+    position: absolute; left: -6px; width: 18px; height: 10px;
+    background: #d0d5df; border: 1px solid #111; border-radius: 2px;
+    transform: translateY(50%); pointer-events: none;
+  }
+  .fader-lbl { font-size: 8px; font-weight: 600; text-align: center; line-height: 1.1; }
+  .fader-val { font-family: var(--mono); font-size: 8px; color: var(--muted); }
+
+  /* Green Buttons */
+  #buttons-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+  .uc4-btn {
+    background: #17231c; border: 1px solid #2a4736; border-radius: 4px;
+    color: #88b89b; font-family: var(--mono); font-size: 8px; padding: 6px 2px;
+    cursor: pointer; text-align: center; line-height: 1.15;
+  }
+  .uc4-btn.on {
+    background: #1f5c39; border-color: var(--green); color: #eafff2;
+    box-shadow: 0 0 8px rgba(46, 204, 113, 0.35);
+  }
+  .uc4-btn.armed { border-color: var(--oxide); }
+
+  /* Crossfader */
+  #crossfader-box {
+    background: #13151a; border: 1px solid #252932; border-radius: 5px;
+    padding: 6px 10px; display: flex; flex-direction: column; gap: 5px;
+  }
+  #crossfader-box.armed { border-color: var(--oxide); }
+  .xf-head { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; }
+  #xf-track {
+    height: 12px; background: #0a0b0d; border: 1px solid #2e333e; border-radius: 6px;
+    position: relative; cursor: ew-resize;
+  }
+  #xf-fill {
+    position: absolute; top: 0; bottom: 0; left: 0; background: var(--oxide);
+    border-radius: 5px; pointer-events: none;
+  }
+  #xf-thumb {
+    position: absolute; top: -4px; width: 16px; height: 18px;
+    background: #d9dee8; border: 1px solid #111; border-radius: 3px;
+    transform: translateX(-50%); pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="error-banner"></div>
+
+<div id="midi-bar">
+  <span class="brand-title">REEL</span>
+  <button id="btn-connect" class="btn-bar">Connect MIDI</button>
+  <select id="midi-port" class="btn-bar"><option value="">No MIDI Port</option></select>
+  <select id="midi-ch" class="btn-bar"></select>
+  <button id="btn-enc-mode" class="btn-bar">Enc: Abs</button>
+  <button id="btn-learn" class="btn-bar">MIDI Learn</button>
+  <button id="btn-export" class="btn-bar">Export Map</button>
+  <button id="btn-download" class="btn-bar">Download HTML</button>
+  <div id="midi-pill">MIDI: Idle</div>
+</div>
+
+<div id="sandbox-notice">
+  <span>Web MIDI is blocked in this preview iframe. Use "Download HTML" and open locally in Chrome or Edge for live UC4 control.</span>
+  <button id="dismiss-notice" class="btn-bar">Dismiss</button>
+</div>
+
+<div id="workspace">
+  <div id="canvas-pane">
+    <canvas id="reel-canvas"></canvas>
+    <div id="canvas-hud-top">
+      <button id="focus-toggle-btn">Focus View (B7)</button>
+      <div id="state-pills"></div>
+    </div>
+    <div id="canvas-hint">Drag X: Spray | Drag Y: Pitch | Hold Capstan: Brake</div>
+    <div id="telemetry-toast"></div>
+  </div>
+
+  <aside id="uc4-dock">
+    <button id="rail-expand">UC4 DOCK</button>
+    <div class="uc4-body">
+      <div id="enc-row-top" class="uc4-row-4"></div>
+      <div class="uc4-led-strip">
+        <span class="led-sub">TAPE (E1-E4)</span>
+        <div class="led-display">rEEL</div>
+        <span class="led-sub">GRAIN (E5-E8)</span>
+      </div>
+      <div id="enc-row-bot" class="uc4-row-4"></div>
+      <div id="faders-grid"></div>
+      <div id="buttons-grid"></div>
+      <div id="crossfader-box">
+        <div class="xf-head">
+          <span>F9 DRY / WET</span>
+          <span id="xf-val-lbl">50%</span>
+        </div>
+        <div id="xf-track">
+          <div id="xf-fill" style="width:50%"></div>
+          <div id="xf-thumb" style="left:50%"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'reel_uc4_midi_map_v1';
+
+  const ENCODERS = [
+    { tag: 'E1', key: 'delay_time', label: 'TIME', cc: 14, min: 20, max: 4000, val: 340, def: 340, unit: 'ms', log: true,
+      pushTag: 'P1', pushKey: 'sync', pushCC: 21, pushOpts: ['Free', 'Dotted', 'Triplet', 'Straight'], pushIdx: 0 },
+    { tag: 'E2', key: 'tape_speed', label: 'SPEED', cc: 17, min: 0.25, max: 2.0, val: 1.0, def: 1.0, unit: 'x', log: false,
+      pushTag: 'P2', pushKey: 'speed_snap', pushCC: 22, pushOpts: ['1.0x', '0.5x', '2.0x'], pushIdx: 0 },
+    { tag: 'E3', key: 'wow_flutter', label: 'WOW/FLUT', cc: 86, min: 0, max: 100, val: 15, def: 15, unit: '%', log: false,
+      pushTag: 'P3', pushKey: 'tape_stock', pushCC: null, pushOpts: ['Studio', '70s Oxide', 'Lo-Fi'], pushIdx: 0 },
+    { tag: 'E4', key: 'diffuse', label: 'DIFFUSE', cc: 18, min: 0, max: 100, val: 0, def: 0, unit: '%', log: false,
+      pushTag: 'P4', pushKey: 'stereo_width', pushCC: 78, pushOpts: ['0% Mono', '100% St', '200% Wide'], pushIdx: 1 },
+    { tag: 'E5', key: 'grain_pitch', label: 'PITCH', cc: 16, min: -24, max: 24, val: 0, def: 0, unit: 'st', log: false,
+      pushTag: 'P5', pushKey: 'pitch_quantize', pushCC: 23, pushOpts: ['Free', 'Oct', '5ths', 'Chrom'], pushIdx: 0 },
+    { tag: 'E6', key: 'grain_size', label: 'GRN SIZE', cc: 19, min: 10, max: 800, val: 120, def: 120, unit: 'ms', log: true,
+      pushTag: 'P6', pushKey: 'grain_window', pushCC: null, pushOpts: ['Hann', 'Gauss', 'Pluck', 'Rect'], pushIdx: 0 },
+    { tag: 'E7', key: 'grain_density', label: 'DENSITY', cc: 26, min: 1, max: 50, val: 10, def: 10, unit: '/s', log: true,
+      pushTag: 'P7', pushKey: 'grain_trigger', pushCC: null, pushOpts: ['Cont', 'Trans'], pushIdx: 0 },
+    { tag: 'E8', key: 'grain_spray', label: 'SPRAY', cc: 15, min: 0, max: 500, val: 50, def: 50, unit: 'ms', log: false,
+      pushTag: 'P8', pushKey: 'grain_rev_prob', pushCC: null, pushOpts: ['0% Rev', '50% Rev', '100% Rev'], pushIdx: 0 }
+  ];
+
+  const FADERS = [
+    { tag: 'F1', key: 'feedback', label: 'FDBK', cc: 112, min: 0, max: 110, val: 45, def: 45, unit: '%', log: false },
+    { tag: 'F2', key: 'grain_mix', label: 'GRAIN', cc: 113, min: 0, max: 100, val: 50, def: 50, unit: '%', log: false },
+    { tag: 'F3', key: 'tape_drive', label: 'DRIVE', cc: 114, min: 0, max: 24, val: 6, def: 6, unit: 'dB', log: false },
+    { tag: 'F4', key: 'low_cut', label: 'LO CUT', cc: 115, min: 20, max: 1000, val: 80, def: 80, unit: 'Hz', log: true },
+    { tag: 'F5', key: 'high_cut', label: 'HI CUT', cc: 116, min: 1000, max: 20000, val: 12000, def: 12000, unit: 'Hz', log: true },
+    { tag: 'F6', key: 'age_dust', label: 'AGE', cc: 90, min: 0, max: 100, val: 20, def: 20, unit: '%', log: false },
+    { tag: 'F7', key: 'ducking', label: 'DUCK', cc: 89, min: 0, max: 24, val: 0, def: 0, unit: 'dB', log: false },
+    { tag: 'F8', key: 'output_gain', label: 'OUT', cc: 88, min: -24, max: 12, val: 0, def: 0, unit: 'dB', log: false }
+  ];
+
+  const BUTTONS = [
+    { tag: 'B1', key: 'freeze', label: 'FREEZE', cc: 103, mode: 'toggle', on: false },
+    { tag: 'B2', key: 'tape_stop', label: 'STOP', cc: 105, mode: 'momentary', on: false },
+    { tag: 'B3', key: 'reverse', label: 'REV', cc: 102, mode: 'toggle', on: false },
+    { tag: 'B4', key: 'splice', label: 'SPLICE', cc: 106, mode: 'trigger', on: false },
+    { tag: 'B5', key: 'clear_buffer', label: 'CLEAR', cc: 77, mode: 'trigger', on: false },
+    { tag: 'B6', key: 'wet_lock', label: 'WET LK', cc: 75, mode: 'toggle', on: false },
+    { tag: 'B7', key: 'focus_view', label: 'FOCUS', cc: 33, mode: 'toggle', on: false },
+    { tag: 'B8', key: 'bypass', label: 'BYPASS', cc: 117, mode: 'toggle', on: false }
+  ];
+
+  const CROSSFADER = { tag: 'F9', key: 'dry_wet', label: 'DRY / WET', cc: 28, min: 0, max: 100, val: 50, def: 50, unit: '%' };
+
+  const state = {
+    midiAccess: null,
+    selectedPortId: '',
+    channel: 16,
+    encMode: 'Abs',
+    learnMode: false,
+    armedTarget: null,
+    capstanBrake: false,
+    spliceFlash: 0,
+    clearFlash: 0,
+    reelAngle: 0,
+    tapeSpeedActual: 1.0,
+    grains: []
+  };
+
+  function normToVal(p, n) {
+    n = Math.max(0, Math.min(1, n));
+    if (p.log) return p.min * Math.pow(p.max / p.min, n);
+    return p.min + n * (p.max - p.min);
+  }
+  function valToNorm(p, v) {
+    if (p.log) return Math.log(Math.max(p.min, v) / p.min) / Math.log(p.max / p.min);
+    return (v - p.min) / (p.max - p.min);
+  }
+  function fmtVal(p) {
+    const v = p.val;
+    if (p.unit === 'Hz') return v >= 1000 ? (v / 1000).toFixed(1) + 'k' : Math.round(v) + 'Hz';
+    if (p.unit === 'x') return v.toFixed(2) + 'x';
+    if (p.unit === 'st') return (v > 0 ? '+' : '') + Math.round(v) + 'st';
+    if (p.unit === 'dB') return (v > 0 ? '+' : '') + v.toFixed(1) + 'dB';
+    if (p.unit === 'ms') return v >= 1000 ? (v / 1000).toFixed(2) + 's' : Math.round(v) + 'ms';
+    return Math.round(v) + p.unit;
+  }
+
+  let toastTimer = null;
+  function showToast(text) {
+    const el = document.getElementById('telemetry-toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1400);
+  }
+
+  function loadSavedMap() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      ENCODERS.forEach(e => {
+        if (saved[e.tag] !== undefined) e.cc = saved[e.tag];
+        if (saved[e.pushTag] !== undefined) e.pushCC = saved[e.pushTag];
+      });
+      FADERS.forEach(f => { if (saved[f.tag] !== undefined) f.cc = saved[f.tag]; });
+      BUTTONS.forEach(b => { if (saved[b.tag] !== undefined) b.cc = saved[b.tag]; });
+      if (saved[CROSSFADER.tag] !== undefined) CROSSFADER.cc = saved[CROSSFADER.tag];
+    } catch (_) {}
+  }
+
+  function saveMap() {
+    const map = {};
+    ENCODERS.forEach(e => { map[e.tag] = e.cc; map[e.pushTag] = e.pushCC; });
+    FADERS.forEach(f => { map[f.tag] = f.cc; });
+    BUTTONS.forEach(b => { map[b.tag] = b.cc; });
+    map[CROSSFADER.tag] = CROSSFADER.cc;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(map)); } catch (_) {}
+    return map;
+  }
+
+  function armControl(target) {
+    state.armedTarget = target;
+    document.querySelectorAll('.armed').forEach(el => el.classList.remove('armed'));
+    if (target && target.el) target.el.classList.add('armed');
+    if (target) showToast('MIDI LEARN: Move control for ' + target.tag);
+  }
+
+  function buildEncoders() {
+    const top = document.getElementById('enc-row-top');
+    const bot = document.getElementById('enc-row-bot');
+    top.innerHTML = '';
+    bot.innerHTML = '';
+
+    ENCODERS.forEach((e, idx) => {
+      const cell = document.createElement('div');
+      cell.className = 'enc-cell';
+      cell.dataset.tag = e.tag;
+
+      const tag = document.createElement('div');
+      tag.className = 'enc-tag';
+      tag.textContent = e.tag + (e.cc !== null ? ' CC' + e.cc : '');
+
+      const knob = document.createElement('div');
+      knob.className = 'enc-knob';
+      const ptr = document.createElement('div');
+      ptr.className = 'enc-pointer';
+      knob.appendChild(ptr);
+
+      const name = document.createElement('div');
+      name.className = 'enc-name';
+      name.textContent = e.label;
+
+      const val = document.createElement('div');
+      val.className = 'enc-val';
+      val.textContent = fmtVal(e);
+
+      const push = document.createElement('button');
+      push.className = 'enc-push';
+      push.textContent = e.pushTag + ': ' + e.pushOpts[e.pushIdx];
+
+      e._el = { cell, tag, ptr, val, push };
+
+      knob.addEventListener('pointerdown', ev => {
+        if (state.learnMode) { armControl({ type: 'enc', obj: e, tag: e.tag, el: cell }); return; }
+        ev.preventDefault();
+        knob.setPointerCapture(ev.pointerId);
+        const startY = ev.clientY;
+        const startN = valToNorm(e, e.val);
+        const onMove = mv => {
+          const sens = mv.shiftKey ? 520 : 150;
+          const nextN = startN + (startY - mv.clientY) / sens;
+          setParam(e, normToVal(e, nextN), false);
+        };
+        const onUp = () => {
+          knob.removeEventListener('pointermove', onMove);
+          knob.removeEventListener('pointerup', onUp);
+        };
+        knob.addEventListener('pointermove', onMove);
+        knob.addEventListener('pointerup', onUp);
+      });
+      knob.addEventListener('dblclick', () => setParam(e, e.def, false));
+
+      push.addEventListener('click', () => {
+        if (state.learnMode) { armControl({ type: 'push', obj: e, tag: e.pushTag, el: push }); return; }
+        stepEncoderPush(e, false);
+      });
+
+      cell.append(tag, knob, name, val, push);
+      (idx < 4 ? top : bot).appendChild(cell);
+      updateEncoderUI(e);
+    });
+  }
+
+  function updateEncoderUI(e) {
+    if (!e._el) return;
+    const deg = -135 + valToNorm(e, e.val) * 270;
+    e._el.ptr.style.transform = 'rotate(' + deg + 'deg)';
+    e._el.val.textContent = fmtVal(e);
+    e._el.tag.textContent = e.tag + (e.cc !== null ? ' CC' + e.cc : '');
+    e._el.push.textContent = e.pushTag + ': ' + e.pushOpts[e.pushIdx];
+  }
+
+  function stepEncoderPush(e, fromMidi) {
+    e.pushIdx = (e.pushIdx + 1) % e.pushOpts.length;
+    if (e.key === 'tape_speed') {
+      const snaps = [1.0, 0.5, 2.0];
+      e.val = snaps[e.pushIdx];
+    }
+    updateEncoderUI(e);
+    updateStatePills();
+    if (fromMidi) showToast('[UC4] ' + e.pushTag + ' ' + e.pushOpts[e.pushIdx]);
+  }
+
+  function buildFaders() {
+    const grid = document.getElementById('faders-grid');
+    grid.innerHTML = '';
+
+    FADERS.forEach(f => {
+      const col = document.createElement('div');
+      col.className = 'fader-col';
+      col.dataset.tag = f.tag;
+
+      const lbl = document.createElement('div');
+      lbl.className = 'fader-lbl';
+      lbl.textContent = f.label;
+
+      const track = document.createElement('div');
+      track.className = 'fader-track';
+      const fill = document.createElement('div');
+      fill.className = 'fader-fill';
+      const thumb = document.createElement('div');
+      thumb.className = 'fader-thumb';
+      track.append(fill, thumb);
+
+      const val = document.createElement('div');
+      val.className = 'fader-val';
+      val.textContent = fmtVal(f);
+
+      f._el = { col, track, fill, thumb, val };
+
+      track.addEventListener('pointerdown', ev => {
+        if (state.learnMode) { armControl({ type: 'fader', obj: f, tag: f.tag, el: col }); return; }
+        ev.preventDefault();
+        track.setPointerCapture(ev.pointerId);
+        const setFromY = cy => {
+          const r = track.getBoundingClientRect();
+          const n = 1 - (cy - r.top) / r.height;
+          setParam(f, normToVal(f, n), false);
+        };
+        setFromY(ev.clientY);
+        const onMove = mv => setFromY(mv.clientY);
+        const onUp = () => {
+          track.removeEventListener('pointermove', onMove);
+          track.removeEventListener('pointerup', onUp);
+        };
+        track.addEventListener('pointermove', onMove);
+        track.addEventListener('pointerup', onUp);
+      });
+      track.addEventListener('dblclick', () => setParam(f, f.def, false));
+
+      col.append(lbl, track, val);
+      grid.appendChild(col);
+      updateFaderUI(f);
+    });
+  }
+
+  function updateFaderUI(f) {
+    if (!f._el) return;
+    const pct = valToNorm(f, f.val) * 100;
+    f._el.fill.style.height = pct + '%';
+    f._el.thumb.style.bottom = pct + '%';
+    f._el.val.textContent = fmtVal(f);
+  }
+
+  function buildButtons() {
+    const grid = document.getElementById('buttons-grid');
+    grid.innerHTML = '';
+
+    BUTTONS.forEach(b => {
+      const btn = document.createElement('button');
+      btn.className = 'uc4-btn';
+      btn.dataset.tag = b.tag;
+      btn.textContent = b.tag + '\n' + b.label;
+      b._el = btn;
+
+      btn.addEventListener('pointerdown', () => {
+        if (state.learnMode) { armControl({ type: 'btn', obj: b, tag: b.tag, el: btn }); return; }
+        if (b.mode === 'momentary') {
+          b.on = true;
+          updateButtonUI(b);
+          updateStatePills();
+        } else {
+          triggerButton(b, false);
+        }
+      });
+      btn.addEventListener('pointerup', () => {
+        if (b.mode === 'momentary' && b.on) {
+          b.on = false;
+          updateButtonUI(b);
+          updateStatePills();
+        }
+      });
+      grid.appendChild(btn);
+      updateButtonUI(b);
+    });
+  }
+
+  function updateButtonUI(b) {
+    if (!b._el) return;
+    b._el.classList.toggle('on', b.on);
+  }
+
+  function triggerButton(b, fromMidi) {
+    if (b.mode === 'toggle') {
+      b.on = !b.on;
+      if (b.key === 'focus_view') {
+        document.getElementById('uc4-dock').classList.toggle('collapsed', b.on);
+      }
+      updateButtonUI(b);
+    } else if (b.mode === 'trigger') {
+      b.on = true;
+      updateButtonUI(b);
+      if (b.key === 'splice') {
+        state.spliceFlash = 1.0;
+        spawnGrainBurst(6);
+      }
+      if (b.key === 'clear_buffer') {
+        state.clearFlash = 1.0;
+        state.grains = [];
+      }
+      setTimeout(() => { b.on = false; updateButtonUI(b); }, 160);
+    }
+    updateStatePills();
+    if (fromMidi) showToast('[UC4] ' + b.tag + ' ' + b.label + ': ' + (b.on ? 'ON' : 'OFF'));
+  }
+
+  function setParam(p, val, fromMidi) {
+    p.val = Math.max(p.min, Math.min(p.max, val));
+    if (ENCODERS.includes(p)) updateEncoderUI(p);
+    else if (FADERS.includes(p)) updateFaderUI(p);
+    else if (p === CROSSFADER) updateCrossfaderUI();
+    if (fromMidi) showToast('[UC4] ' + p.tag + ' ' + p.label + ': ' + fmtVal(p));
+  }
+
+  function updateCrossfaderUI() {
+    const pct = valToNorm(CROSSFADER, CROSSFADER.val) * 100;
+    document.getElementById('xf-fill').style.width = pct + '%';
+    document.getElementById('xf-thumb').style.left = pct + '%';
+    document.getElementById('xf-val-lbl').textContent = Math.round(CROSSFADER.val) + '%';
+  }
+
+  function setupCrossfader() {
+    const box = document.getElementById('crossfader-box');
+    const track = document.getElementById('xf-track');
+    track.addEventListener('pointerdown', ev => {
+      if (state.learnMode) { armControl({ type: 'xf', obj: CROSSFADER, tag: CROSSFADER.tag, el: box }); return; }
+      if (getBtn('wet_lock').on) { showToast('WET LOCKED (B6)'); return; }
+      ev.preventDefault();
+      track.setPointerCapture(ev.pointerId);
+      const setFromX = cx => {
+        const r = track.getBoundingClientRect();
+        const n = (cx - r.left) / r.width;
+        setParam(CROSSFADER, normToVal(CROSSFADER, n), false);
+      };
+      setFromX(ev.clientX);
+      const onMove = mv => setFromX(mv.clientX);
+      const onUp = () => {
+        track.removeEventListener('pointermove', onMove);
+        track.removeEventListener('pointerup', onUp);
+      };
+      track.addEventListener('pointermove', onMove);
+      track.addEventListener('pointerup', onUp);
+    });
+    track.addEventListener('dblclick', () => {
+      if (!getBtn('wet_lock').on) setParam(CROSSFADER, CROSSFADER.def, false);
+    });
+    updateCrossfaderUI();
+  }
+
+  function getBtn(key) { return BUTTONS.find(b => b.key === key); }
+  function getEnc(key) { return ENCODERS.find(e => e.key === key); }
+  function getFad(key) { return FADERS.find(f => f.key === key); }
+
+  function updateStatePills() {
+    const wrap = document.getElementById('state-pills');
+    wrap.innerHTML = '';
+    const items = [
+      { txt: 'STOCK: ' + getEnc('wow_flutter').pushOpts[getEnc('wow_flutter').pushIdx], cls: '' },
+      { txt: 'STEREO: ' + getEnc('diffuse').pushOpts[getEnc('diffuse').pushIdx], cls: '' },
+      { txt: 'FREEZE', cls: getBtn('freeze').on ? 'freeze' : '' },
+      { txt: 'REV', cls: getBtn('reverse').on ? 'on' : '' },
+      { txt: 'BYPASS', cls: getBtn('bypass').on ? 'on' : '' }
+    ];
+    items.forEach(it => {
+      const d = document.createElement('div');
+      d.className = 'state-pill' + (it.cls ? ' ' + it.cls : '');
+      d.textContent = it.txt;
+      wrap.appendChild(d);
+    });
+  }
+
+  // Web MIDI
+  function handleMidiMessage(ev) {
+    const [status, data1, data2] = ev.data;
+    if ((status & 0xF0) !== 0xB0) return;
+    const ch = (status & 0x0F) + 1;
+    if (state.channel !== 0 && ch !== state.channel) return;
+
+    const pill = document.getElementById('midi-pill');
+    pill.textContent = 'Ch' + ch + ' CC' + data1 + ' = ' + data2;
+    pill.classList.add('flash');
+    clearTimeout(pill._t);
+    pill._t = setTimeout(() => pill.classList.remove('flash'), 220);
+
+    if (state.learnMode && state.armedTarget) {
+      const t = state.armedTarget;
+      if (t.type === 'push') t.obj.pushCC = data1;
+      else t.obj.cc = data1;
+      saveMap();
+      if (t.type === 'enc' || t.type === 'push') updateEncoderUI(t.obj);
+      showToast('BOUND ' + t.tag + ' -> CC' + data1);
+      armControl(null);
+      return;
+    }
+
+    const n = data2 / 127;
+    ENCODERS.forEach(e => {
+      if (e.cc === data1) {
+        if (state.encMode === 'Abs') {
+          setParam(e, normToVal(e, n), true);
+        } else {
+          const delta = data2 < 64 ? data2 : data2 - 128;
+          setParam(e, normToVal(e, valToNorm(e, e.val) + delta * 0.008), true);
+        }
+      }
+      if (e.pushCC === data1 && data2 >= 64) stepEncoderPush(e, true);
+    });
+    FADERS.forEach(f => { if (f.cc === data1) setParam(f, normToVal(f, n), true); });
+    if (CROSSFADER.cc === data1 && !getBtn('wet_lock').on) setParam(CROSSFADER, normToVal(CROSSFADER, n), true);
+    BUTTONS.forEach(b => {
+      if (b.cc === data1) {
+        if (b.mode === 'momentary') {
+          b.on = data2 >= 64;
+          updateButtonUI(b);
+          updateStatePills();
+          showToast('[UC4] ' + b.tag + ' ' + b.label + ': ' + (b.on ? 'ON' : 'OFF'));
+        } else if (data2 >= 64) {
+          triggerButton(b, true);
+        }
+      }
+    });
+  }
+
+  async function connectMIDI() {
+    if (!navigator.requestMIDIAccess) {
+      document.getElementById('sandbox-notice').style.display = 'flex';
+      return;
+    }
+    try {
+      state.midiAccess = await navigator.requestMIDIAccess();
+      refreshPorts();
+      state.midiAccess.onstatechange = refreshPorts;
+      document.getElementById('btn-connect').classList.add('active');
+    } catch (_) {
+      document.getElementById('sandbox-notice').style.display = 'flex';
+    }
+  }
+
+  function refreshPorts() {
+    const sel = document.getElementById('midi-port');
+    sel.innerHTML = '';
+    const inputs = Array.from(state.midiAccess.inputs.values());
+    if (!inputs.length) {
+      sel.innerHTML = '<option value="">No MIDI Inputs</option>';
+      return;
+    }
+    let autoId = inputs[0].id;
+    inputs.forEach(inp => {
+      const opt = document.createElement('option');
+      opt.value = inp.id;
+      opt.textContent = inp.name;
+      sel.appendChild(opt);
+      if (/uc4|faderfox/i.test(inp.name)) autoId = inp.id;
+      inp.onmidimessage = null;
+    });
+    sel.value = autoId;
+    bindSelectedPort();
+  }
+
+  function bindSelectedPort() {
+    if (!state.midiAccess) return;
+    const id = document.getElementById('midi-port').value;
+    state.midiAccess.inputs.forEach(inp => {
+      inp.onmidimessage = inp.id === id ? handleMidiMessage : null;
+    });
+  }
+
+  // Canvas 2D Living Tape & Grain World
+  const canvas = document.getElementById('reel-canvas');
+  const ctx = canvas.getContext('2d');
+  let capL = { x: 0, y: 0, r: 64 };
+  let capR = { x: 0, y: 0, r: 64 };
+
+  function resizeCanvas() {
+    const r = canvas.parentElement.getBoundingClientRect();
+    canvas.width = Math.max(300, Math.floor(r.width * devicePixelRatio));
+    canvas.height = Math.max(200, Math.floor(r.height * devicePixelRatio));
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  }
+
+  function spawnGrainBurst(count) {
+    const w = canvas.width / devicePixelRatio;
+    const h = canvas.height / devicePixelRatio;
+    const pitch = getEnc('grain_pitch').val;
+    const spray = getEnc('grain_spray').val;
+    const gSize = getEnc('grain_size').val;
+    const revIdx = getEnc('grain_spray').pushIdx;
+    const revProb = [0, 0.5, 1][revIdx];
+
+    for (let i = 0; i < count; i++) {
+      const isRev = Math.random() < revProb;
+      const spreadX = (Math.random() - 0.5) * (80 + spray * 0.65);
+      state.grains.push({
+        x: w * 0.5 + spreadX,
+        y: h * 0.54 + (Math.random() - 0.5) * 18,
+        vx: (isRev ? -1 : 1) * (0.5 + Math.random() * 1.4),
+        vy: -0.35 - (pitch / 24) * 1.4 + (Math.random() - 0.5) * 0.4,
+        life: 1.0,
+        decay: 0.006 + (1 - valToNorm(getEnc('grain_size'), gSize)) * 0.015,
+        size: 2.5 + valToNorm(getEnc('grain_size'), gSize) * 9,
+        pitch,
+        isRev
+      });
+    }
+    if (state.grains.length > 160) state.grains.splice(0, state.grains.length - 160);
+  }
+
+  function setupCanvasGestures() {
+    let dragging = false;
+    let startX = 0, startY = 0, startSpray = 0, startPitch = 0;
+
+    canvas.addEventListener('pointerdown', ev => {
+      const r = canvas.getBoundingClientRect();
+      const x = ev.clientX - r.left;
+      const y = ev.clientY - r.top;
+      const dL = Math.hypot(x - capL.x, y - capL.y);
+      const dR = Math.hypot(x - capR.x, y - capR.y);
+      if (dL < capL.r || dR < capR.r) {
+        state.capstanBrake = true;
+        showToast('CAPSTAN BRAKE');
+        return;
+      }
+      dragging = true;
+      canvas.setPointerCapture(ev.pointerId);
+      startX = ev.clientX;
+      startY = ev.clientY;
+      startSpray = getEnc('grain_spray').val;
+      startPitch = getEnc('grain_pitch').val;
+    });
+
+    canvas.addEventListener('pointermove', ev => {
+      if (!dragging) return;
+      const dx = ev.clientX - startX;
+      const dy = startY - ev.clientY;
+      setParam(getEnc('grain_spray'), startSpray + dx * 1.4, false);
+      setParam(getEnc('grain_pitch'), startPitch + dy * 0.14, false);
+    });
+
+    const end = () => { dragging = false; state.capstanBrake = false; };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+  }
+
+  let lastTime = performance.now();
+  let grainAccum = 0;
+
+  function draw(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    const w = canvas.width / devicePixelRatio;
+    const h = canvas.height / devicePixelRatio;
+    ctx.clearRect(0, 0, w, h);
+
+    const bypass = getBtn('bypass').on;
+    const freeze = getBtn('freeze').on;
+    const stopHeld = getBtn('tape_stop').on || state.capstanBrake;
+    const rev = getBtn('reverse').on;
+    const speedParam = getEnc('tape_speed').val;
+    const wow = getEnc('wow_flutter').val / 100;
+    const feedback = getFad('feedback').val / 110;
+    const drive = getFad('tape_drive').val / 24;
+    const age = getFad('age_dust').val / 100;
+    const density = getEnc('grain_density').val;
+
+    const targetSpeed = (freeze || stopHeld) ? 0 : (rev ? -speedParam : speedParam);
+    const rate = targetSpeed === 0 ? 3.5 : 5.5;
+    state.tapeSpeedActual += (targetSpeed - state.tapeSpeedActual) * Math.min(1, dt * rate);
+    state.reelAngle += state.tapeSpeedActual * dt * 2.4;
+
+    capL = { x: w * 0.27, y: h * 0.48, r: Math.min(w, h) * 0.15 };
+    capR = { x: w * 0.73, y: h * 0.48, r: Math.min(w, h) * 0.15 };
+
+    // Feedback magnetic arcs
+    if (feedback > 0.05 && !bypass) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(217, 107, 39,' + (feedback * 0.35).toFixed(2) + ')';
+      ctx.lineWidth = 1.2;
+      for (let i = 1; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(capL.x, capL.y);
+        ctx.quadraticCurveTo(w * 0.5, capL.y - capL.r * (1.2 + i * 0.45), capR.x, capR.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Tape ribbon with wow/flutter wobble
+    const ribY = capL.y + capL.r * 0.85;
+    ctx.save();
+    ctx.beginPath();
+    const steps = 48;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = capL.x + (capR.x - capL.x) * t;
+      const wobble = Math.sin(now * 0.005 + t * 9) * wow * 14 * Math.sin(t * Math.PI);
+      const y = ribY + wobble;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = bypass ? '#3b404a' : (freeze ? '#38d6e8' : '#d96b27');
+    ctx.lineWidth = 3 + drive * 3;
+    ctx.shadowColor = freeze ? 'rgba(56,214,232,0.5)' : 'rgba(217,107,39,' + (0.25 + drive * 0.55) + ')';
+    ctx.shadowBlur = 10 + drive * 16;
+    ctx.stroke();
+    ctx.restore();
+
+    // Freeze bracket
+    if (freeze) {
+      ctx.save();
+      ctx.strokeStyle = '#38d6e8';
+      ctx.lineWidth = 2;
+      const bx = w * 0.5 - 55, bw = 110;
+      ctx.strokeRect(bx, ribY - 18, bw, 36);
+      ctx.restore();
+    }
+
+    // Capstans
+    [capL, capR].forEach(c => {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.beginPath();
+      ctx.arc(0, 0, c.r, 0, Math.PI * 2);
+      ctx.fillStyle = '#15181e';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = stopHeld ? '#e74c3c' : '#3a404d';
+      ctx.stroke();
+
+      ctx.rotate(state.reelAngle);
+      for (let s = 0; s < 3; s++) {
+        ctx.rotate((Math.PI * 2) / 3);
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(c.r - 10, 0);
+        ctx.strokeStyle = '#626b7a';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fillStyle = '#d96b27';
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Age / Dust specks
+    if (age > 0.05 && !bypass) {
+      const specks = Math.floor(age * 16);
+      ctx.fillStyle = 'rgba(235, 210, 180, 0.35)';
+      for (let i = 0; i < specks; i++) {
+        const sx = capL.x + Math.random() * (capR.x - capL.x);
+        const sy = ribY + (Math.random() - 0.5) * 16;
+        ctx.fillRect(sx, sy, 2, 2);
+      }
+    }
+
+    // Spawn & draw grain cloud
+    if (!bypass) {
+      grainAccum += density * dt;
+      while (grainAccum >= 1) {
+        spawnGrainBurst(1);
+        grainAccum -= 1;
+      }
+    }
+    for (let i = state.grains.length - 1; i >= 0; i--) {
+      const g = state.grains[i];
+      g.x += g.vx;
+      g.y += g.vy;
+      g.life -= g.decay;
+      if (g.life <= 0) { state.grains.splice(i, 1); continue; }
+      ctx.save();
+      const col = g.pitch >= 0 ? 'rgba(56, 214, 232,' : 'rgba(230, 100, 50,';
+      ctx.fillStyle = col + g.life.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, g.size * g.life, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Splice / Clear flashes
+    if (state.spliceFlash > 0) {
+      ctx.fillStyle = 'rgba(255, 200, 120,' + (state.spliceFlash * 0.25) + ')';
+      ctx.fillRect(0, 0, w, h);
+      state.spliceFlash = Math.max(0, state.spliceFlash - dt * 4);
+    }
+    if (state.clearFlash > 0) {
+      ctx.fillStyle = 'rgba(56, 214, 232,' + (state.clearFlash * 0.2) + ')';
+      ctx.fillRect(0, 0, w, h);
+      state.clearFlash = Math.max(0, state.clearFlash - dt * 4);
+    }
+
+    requestAnimationFrame(draw);
+  }
+
+  function assertUC4Integrity() {
+    const errs = [];
+    if (ENCODERS.length !== 8) errs.push('ENCODERS length != 8');
+    if (FADERS.length !== 8) errs.push('FADERS length != 8');
+    if (BUTTONS.length !== 8) errs.push('BUTTONS length != 8');
+
+    const tags = new Set();
+    const keys = new Set();
+    [...ENCODERS, ...FADERS, ...BUTTONS, CROSSFADER].forEach(c => {
+      if (tags.has(c.tag)) errs.push('Duplicate tag: ' + c.tag);
+      if (keys.has(c.key)) errs.push('Duplicate key: ' + c.key);
+      tags.add(c.tag);
+      keys.add(c.key);
+    });
+
+    const encDom = document.querySelectorAll('#enc-row-top .enc-cell, #enc-row-bot .enc-cell').length;
+    const fadDom = document.querySelectorAll('#faders-grid .fader-col').length;
+    const btnDom = document.querySelectorAll('#buttons-grid .uc4-btn').length;
+    if (encDom !== 8) errs.push('Rendered encoders != 8 (' + encDom + ')');
+    if (fadDom !== 8) errs.push('Rendered faders != 8 (' + fadDom + ')');
+    if (btnDom !== 8) errs.push('Rendered buttons != 8 (' + btnDom + ')');
+
+    if (errs.length) {
+      const b = document.getElementById('error-banner');
+      b.textContent = 'UC4 INTEGRITY ERROR: ' + errs.join(' | ');
+      b.style.display = 'block';
+    }
+  }
+
+  function setupToolbar() {
+    const chSel = document.getElementById('midi-ch');
+    chSel.innerHTML = '<option value="0">Ch: All</option>';
+    for (let i = 1; i <= 16; i++) {
+      const o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = 'Ch ' + i;
+      if (i === 16) o.selected = true;
+      chSel.appendChild(o);
+    }
+    chSel.addEventListener('change', () => { state.channel = Number(chSel.value); });
+    document.getElementById('midi-port').addEventListener('change', bindSelectedPort);
+    document.getElementById('btn-connect').addEventListener('click', connectMIDI);
+
+    const encBtn = document.getElementById('btn-enc-mode');
+    encBtn.addEventListener('click', () => {
+      state.encMode = state.encMode === 'Abs' ? 'Rel' : 'Abs';
+      encBtn.textContent = 'Enc: ' + state.encMode;
+    });
+
+    const learnBtn = document.getElementById('btn-learn');
+    learnBtn.addEventListener('click', () => {
+      state.learnMode = !state.learnMode;
+      learnBtn.classList.toggle('learn-active', state.learnMode);
+      if (!state.learnMode) armControl(null);
+    });
+
+    document.getElementById('btn-export').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(saveMap(), null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'reel-uc4-map.json';
+      a.click();
+    });
+
+    document.getElementById('btn-download').addEventListener('click', () => {
+      const clone = document.documentElement.cloneNode(true);
+      ['#enc-row-top', '#enc-row-bot', '#faders-grid', '#buttons-grid', '#state-pills'].forEach(sel => {
+        const el = clone.querySelector(sel);
+        if (el) el.innerHTML = '';
+      });
+      const html = '<!DOCTYPE html>\n' + clone.outerHTML;
+      const blob = new Blob([html], { type: 'text/html' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'reel-uc4-prototype.html';
+      a.click();
+    });
+
+    document.getElementById('dismiss-notice').addEventListener('click', () => {
+      document.getElementById('sandbox-notice').style.display = 'none';
+    });
+
+    const toggleFocus = () => triggerButton(getBtn('focus_view'), false);
+    document.getElementById('focus-toggle-btn').addEventListener('click', toggleFocus);
+    document.getElementById('rail-expand').addEventListener('click', toggleFocus);
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    loadSavedMap();
+    setupToolbar();
+    buildEncoders();
+    buildFaders();
+    buildButtons();
+    setupCrossfader();
+    updateStatePills();
+    assertUC4Integrity();
+    resizeCanvas();
+    setupCanvasGestures();
+    window.addEventListener('resize', resizeCanvas);
+    requestAnimationFrame(draw);
+  });
+})();
+</script>
+</body>
+</html>
