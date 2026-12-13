@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-# Run through scripts/release.sh. BUILD and TIMELOOPER_TUNING (default ON) choose the build.
+# Run through scripts/release.sh. BUILD chooses the build folder.
 BUILD="${BUILD:-build-linux}"
 VERSION=$(tr -d '[:space:]' < VERSION)
 ART="$BUILD/Pamplejuce_artefacts/Release"
 PKG="$BUILD/deb/time-looper_${VERSION}_amd64"
-scripts/container/cmake-build.sh "$BUILD" Release "${TIMELOOPER_TUNING:-ON}" Pamplejuce_Standalone Pamplejuce_VST3
+scripts/container/cmake-build.sh "$BUILD" Release Pamplejuce_Standalone Pamplejuce_VST3
 rm -rf "$PKG"
 mkdir -p "$PKG/DEBIAN" "$PKG/opt/peculiar-instruments/time-looper" "$PKG/usr/bin" "$PKG/usr/lib/vst3" "$PKG/usr/share/applications" "$PKG/usr/share/icons/hicolor/512x512/apps"
 cp "$ART/Standalone/Time Looper" "$PKG/opt/peculiar-instruments/time-looper/time-looper"

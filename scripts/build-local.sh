@@ -56,8 +56,7 @@ main() {
     say "Building $(git log -1 --format='%h %s')"
 
     local build=Builds/local
-    # Listening builds include the Tuning and Reverb panels (on by default since v1).
-    cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DTIMELOOPER_TUNING=ON
+    cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release
     # The build also copies both plugins into ~/Library/Audio/Plug-Ins.
     cmake --build "$build" --target Pamplejuce_AU Pamplejuce_VST3
 

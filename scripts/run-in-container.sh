@@ -7,7 +7,7 @@
 #   label private to one container, and two containers relabelled it under each other.
 # - One container at a time: a second run waits on build-linux/.lock instead of colliding.
 # - ccache lives in ~/.cache/ccache-time-looper, so unchanged files never compile again.
-# - BUILD, TIMELOOPER_TUNING and TIMELOOPER_LTO are passed in when set.
+# - BUILD and PLUGIN_LTO are passed in when set.
 # Prints the elapsed time at the end.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,7 +20,7 @@ if ! podman image exists "$IMAGE"; then
     podman build -t "$IMAGE" -f packaging/linux/Containerfile packaging/linux
 fi
 ENV=()
-for name in BUILD TIMELOOPER_TUNING TIMELOOPER_LTO; do
+for name in BUILD PLUGIN_LTO; do
     [[ -n "${!name:-}" ]] && ENV+=(-e "$name=${!name}")
 done
 START=$SECONDS

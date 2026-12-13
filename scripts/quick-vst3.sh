@@ -13,7 +13,7 @@ TAG="${1:-[midi]}"
 scripts/run-in-container.sh bash -c '
     set -euo pipefail
     if [ "$1" = --no-tests ]; then targets=Pamplejuce_VST3; else targets="Pamplejuce_VST3 Tests"; fi
-    scripts/container/cmake-build.sh build-linux Release ON $targets
+    scripts/container/cmake-build.sh build-linux Release $targets
     VERSION=$(tr -d "[:space:]" < VERSION)
     tar -C build-linux/Pamplejuce_artefacts/Release/VST3 -czf "build-linux/time-looper-${VERSION}-vst3-linux.tar.gz" "Time Looper.vst3"
     [ "$1" = --no-tests ] || ./build-linux/Tests "$1"

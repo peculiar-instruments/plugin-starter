@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs the VST3 from build-linux on the synth box (BUILD=build-linux-notuning for the
-# other) and checks the installed copy matches the build.
+# Installs the VST3 from build-linux on the synth box (BUILD=<folder> for another
+# build) and checks the installed copy matches the build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=$(mktemp)

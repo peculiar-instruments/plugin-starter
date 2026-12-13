@@ -1,10 +1,10 @@
-# Reads midi/midi-map.json (the default CC map, shared with uc4ctl) and writes
+# Reads midi/midi-map.json (the default CC map) and writes
 # MidiMapData.inc, the C++ table the plugin builds its default map from. The JSON is the
 # only copy: edit it, never the generated file. A malformed map stops the configure here;
-# capsules/time-looper/MidiMap.h checks the table against the parameter list at compile time.
+# source/params/MidiMap.h checks the table against the parameter list at compile time.
 #
-# timelooper_midi_map(<target> <json> <output dir>)
-function(timelooper_midi_map target json outdir)
+# plugin_midi_map(<target> <json> <output dir>)
+function(plugin_midi_map target json outdir)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${json}")
     file(READ "${json}" map)
 
@@ -59,9 +59,8 @@ function(timelooper_midi_map target json outdir)
             message(FATAL_ERROR "${where}: \"values\" may only be \"pedal\", on a choice")
         endif()
 
-        # What the plugin does, when it differs from the kind uc4ctl lays out (Clock: a
-        # choice on the controller, swept continuously so Smooth works; Overdub: a toggle
-        # that is on only while the button is held).
+        # What the plugin does, when it differs from the kind a controller lays out: a
+        # choice swept continuously, or a toggle that is on only while the button is held.
         string(JSON reaction ERROR_VARIABLE err GET "${entry}" reaction)
         if(err)
             set(reaction "kind")
@@ -69,11 +68,7 @@ function(timelooper_midi_map target json outdir)
             message(FATAL_ERROR "${where}: \"reaction\" may only be \"continuous\" on a choice, or \"momentary\" on a toggle or trigger")
         endif()
 
-        string(JSON tuning ERROR_VARIABLE err GET "${entry}" tuning)
         set(line "    { \"${id}\", ${cc}, MapKind::${kind}, ${options}, MapValues::${values}, MapReaction::${reaction} },\n")
-        if(NOT err AND tuning)
-            set(line "#if TIMELOOPER_TUNING\n${line}#endif\n")
-        endif()
         string(APPEND lines "${line}")
     endforeach()
 

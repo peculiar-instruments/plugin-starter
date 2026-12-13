@@ -1,6 +1,5 @@
 #include "dsp/OutputGain.h"
 #include "params/Params.h"
-#include "capsules/time-looper/Parameters.h"
 #include <PluginProcessor.h>
 #include <bit>
 #include <catch2/catch_approx.hpp>
@@ -56,13 +55,6 @@ juce::RangedAudioParameter& getOutputGainParameter (PluginProcessor& processor)
 {
     return getParameter (processor, params::outputGain.id);
 }
-
-// Mix fully dry: the effect contributes nothing, so these tests see the dry path only.
-void setDryOnly (PluginProcessor& processor)
-{
-    auto& mix = getParameter (processor, timelooper::param::mix.id);
-    mix.setValueNotifyingHost (mix.convertTo0to1 (0.0f));
-}
 }
 
 TEST_CASE ("Output gain is finite and sample-based at supported rates and block sizes", "[gain]")
@@ -115,7 +107,6 @@ TEST_CASE ("The processor passes stereo through and duplicates mono", "[buses]")
     }
 
     REQUIRE_FALSE (processor.isBusesLayoutSupported ({ { stereo }, { mono } }));
-    setDryOnly (processor);
     processor.prepareToPlay (48000.0, 37);
     juce::AudioBuffer<float> audio (2, 37);
     for (int i = 0; i < audio.getNumSamples(); ++i)
@@ -154,7 +145,6 @@ TEST_CASE ("Automatable output gain roundtrips in versioned processor state", "[
 
     PluginProcessor restored;
     restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
-    setDryOnly (restored);
     auto& restoredParameter = getOutputGainParameter (restored);
     CHECK (restoredParameter.getValue() == Approx (parameter.getValue()));
 
@@ -166,12 +156,6 @@ TEST_CASE ("Automatable output gain roundtrips in versioned processor state", "[
     restored.processBlock (audio, midi);
     CHECK (audio.getSample (0, 0) == Approx (0.25f));
     CHECK (audio.getSample (1, 0) == Approx (-0.25f));
-
-    savedGain->setAttribute ("id", "draft_output_gain");
-    juce::AudioProcessor::copyXmlToBinary (*xml, state);
-    restoredParameter.setValueNotifyingHost (restoredParameter.getDefaultValue());
-    restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
-    CHECK (restoredParameter.getValue() == Approx (parameter.getValue()));
 
     xml->setAttribute ("schemaVersion", 99);
     juce::AudioProcessor::copyXmlToBinary (*xml, state);
@@ -194,7 +178,6 @@ TEST_CASE ("Bypass preserves dry audio and re-enable ramps to gain changed durin
 
     auto& gain = getOutputGainParameter (processor);
     gain.setValueNotifyingHost (gain.convertTo0to1 (-20.0f));
-    setDryOnly (processor);
     processor.prepareToPlay (48000.0, 960);
     juce::AudioBuffer<float> audio (2, 960);
     juce::MidiBuffer midi;

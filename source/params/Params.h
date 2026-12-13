@@ -2,6 +2,10 @@
 
 #include <array>
 
+// The parameter table: every host parameter is declared here, once, and the processor,
+// the editor, the MIDI map checks (MidiMap.h) and the state validation all read these
+// lists. To add a parameter: declare it, add it to its list, and give it an entry in
+// midi/midi-map.json.
 namespace params
 {
 struct FloatParameter
@@ -16,7 +20,7 @@ struct FloatParameter
     int versionHint;
 };
 
-// A knob with named positions, e.g. the 11 Clock steps.
+// A knob with named positions. Up to 11 labels; count says how many are used.
 struct SteppedParameter
 {
     const char* id;
@@ -25,9 +29,6 @@ struct SteppedParameter
     int count;
     int defaultIndex;
     int versionHint;
-    // Also takes values between the steps (Clock with Smooth on); the capsule decides
-    // whether to round. Hosts and the UI still see the named steps.
-    bool continuous = false;
 };
 
 struct BoolParameter
@@ -38,9 +39,10 @@ struct BoolParameter
     int versionHint;
 };
 
-// Engine parameters. Each capsule declares its own table (see capsules/).
 inline constexpr FloatParameter outputGain { "output_gain", "Output Gain", -60.0f, 0.0f, 0.0f, 1.0f, "dB", 1 };
-// Gain into the plugin, before anything else (dry included), with a meter in the UI. The
-// output stays under 0 dBFS whatever it is set to (the safety clip).
-inline constexpr FloatParameter inputTrim { "input_trim", "Input Trim", -24.0f, 12.0f, 0.0f, 1.0f, "dB", 1 };
+
+// Host parameter order: floats, then stepped, then bools.
+inline constexpr std::array floats { &outputGain };
+inline constexpr std::array<const SteppedParameter*, 0> stepped {};
+inline constexpr std::array<const BoolParameter*, 0> bools {};
 }

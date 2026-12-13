@@ -111,14 +111,14 @@ pamplejuce_shared_code_defaults()
 file(GLOB_RECURSE SourceFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/source/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/source/*.h")
 target_sources(SharedCode INTERFACE ${SourceFiles})
 
-# The default MIDI CC map, generated from midi/midi-map.json (also read by uc4ctl).
+# The default MIDI CC map, generated from midi/midi-map.json (validated at configure time).
 include("${CMAKE_CURRENT_SOURCE_DIR}/midi/MidiMap.cmake")
-timelooper_midi_map(SharedCode "${CMAKE_CURRENT_SOURCE_DIR}/midi/midi-map.json" "${CMAKE_CURRENT_BINARY_DIR}/generated")
+plugin_midi_map(SharedCode "${CMAKE_CURRENT_SOURCE_DIR}/midi/midi-map.json" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 # Adds a BinaryData target for embedding assets into the binary
-juce_add_binary_data(TimeLooperUI
-    HEADER_NAME TimeLooperUI.h
-    NAMESPACE TimeLooperUI
+juce_add_binary_data(PluginUI
+    HEADER_NAME PluginUI.h
+    NAMESPACE PluginUI
     SOURCES
         source/ui/index.html
         source/ui/style.css
@@ -140,20 +140,14 @@ juce_add_binary_data(TimeLooperUI
         source/ui/serif-700.woff2
         source/ui/sans-600.woff2
         JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js)
-set_target_properties(TimeLooperUI PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+set_target_properties(PluginUI PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 # MacOS only: Cleans up folder and target organization on Xcode.
 pamplejuce_xcode_prettify()
 
-# The listening controls (the Tuning and Reverb panels). On by default: v1 ships with them
-# visible (thegdyne, 2026-12-13). -DTIMELOOPER_TUNING=OFF builds without them.
-option(TIMELOOPER_TUNING "Listening controls (Tuning and Reverb panels)" ON)
-
 # This is where you can set preprocessor definitions for JUCE and your plugin
 target_compile_definitions(SharedCode
     INTERFACE
-
-    TIMELOOPER_TUNING=$<BOOL:${TIMELOOPER_TUNING}>
 
     JUCE_WEB_BROWSER=1
     JUCE_USE_CURL=0     # If you set this to 1, add `NEEDS_CURL TRUE` to the `juce_add_plugin` call
@@ -175,7 +169,7 @@ target_compile_definitions(SharedCode
 # This allows the JUCE plugin targets and the Tests target to link against it
 target_link_libraries(SharedCode
     INTERFACE
-    TimeLooperUI
+    PluginUI
     melatonin_inspector
     juce_audio_utils
     juce_audio_processors
@@ -187,8 +181,8 @@ target_link_libraries(SharedCode
 
 # Link-time optimisation for release builds. The Linux dev folder (build-linux) turns it off:
 # an LTO link took about 2 minutes on every change (docs/LINUX.md).
-option(TIMELOOPER_LTO "Link-time optimisation in Release builds" ON)
-if (TIMELOOPER_LTO)
+option(PLUGIN_LTO "Link-time optimisation in Release builds" ON)
+if (PLUGIN_LTO)
     target_link_libraries(SharedCode INTERFACE juce::juce_recommended_lto_flags)
 endif ()
 
@@ -212,8 +206,8 @@ endif ()
 
 # A small VST3 host that checks which threads the built plug-in uses to tell the host about
 # parameter changes (tools/vst3-thread-probe). Off by default; see docs/LINUX.md.
-option(TIMELOOPER_VST3_PROBE "Build the VST3 thread probe" OFF)
-if (TIMELOOPER_VST3_PROBE)
+option(PLUGIN_VST3_PROBE "Build the VST3 thread probe" OFF)
+if (PLUGIN_VST3_PROBE)
     juce_add_console_app(Vst3ThreadProbe PRODUCT_NAME "Vst3ThreadProbe")
     target_sources(Vst3ThreadProbe PRIVATE tools/vst3-thread-probe/Main.cpp)
     target_compile_definitions(Vst3ThreadProbe PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
