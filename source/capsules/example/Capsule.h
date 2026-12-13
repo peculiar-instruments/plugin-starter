@@ -3,8 +3,17 @@
 #include "../../dsp/OutputGain.h"
 #include "Parameters.h"
 
+// A capsule's DSP (source/capsules/<name>/Capsule.h). Every capsule uses the same file names and
+// the namespace `capsule`; CMakeLists.txt puts CAPSULE_DIR on the include path, so the framework
+// includes them by name. A capsule provides:
+//   Parameters.h    capsule::param::floats, stepped, bools: its parameters, in host order
+//   Capsule.h       capsule::Settings and capsule::Capsule (below)
+//   midi-map.json   the default MIDI CC map, one entry per parameter
+//   ui/capsule.js   export function build (panel, data): its controls
+//   tests/*.cpp     its own tests (optional), built into Tests
+//
 // The example capsule: Output Gain, ramped, nothing else. At 0 dB it passes audio through.
-namespace example
+namespace capsule
 {
 struct Settings
 {

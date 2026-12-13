@@ -1,5 +1,5 @@
 #include "dsp/OutputGain.h"
-#include "capsules/Capsule.h"
+#include <Capsule.h>
 #include <PluginProcessor.h>
 #include <bit>
 #include <catch2/catch_approx.hpp>

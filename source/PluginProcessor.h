@@ -1,6 +1,6 @@
 #pragma once
 
-#include "capsules/Capsule.h"
+#include <Capsule.h>
 #include "engine/MidiLearn.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 

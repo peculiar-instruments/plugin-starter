@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../capsules/Capsule.h"
+#include <Parameters.h>
 #include <string_view>
 
 // The default MIDI CC map. The table comes from the capsule's midi-map.json, the only copy, which a

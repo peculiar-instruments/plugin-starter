@@ -6,12 +6,13 @@ parameter's range and default is in [CONTROLS.md](CONTROLS.md) (generated).
 
 ## Framework and capsule
 
-`source/capsules/<name>/` holds everything specific to one plugin: its parameter lists
-(`Parameters.h`), its DSP (a `Capsule` class with `read`, `prepare` and `process`), its controls
-(`ui/capsule.js`) and its default MIDI map (`midi-map.json`). Everything else in `source/` is
-the framework, and reaches the capsule only through the `capsule` namespace alias in
-`source/capsules/Capsule.h`. CMakeLists.txt points `CAPSULE_DIR` at the same folder, for the
-MIDI map and the UI file. There is one capsule, `example`.
+`source/capsules/<name>/` holds everything specific to one plugin, in files with the same names
+in every capsule, all in namespace `capsule`: its parameter lists (`Parameters.h`), its DSP
+(`Capsule.h`: a `Capsule` class with `read`, `prepare` and `process`), its default MIDI map
+(`midi-map.json`), its controls (`ui/capsule.js`) and its own tests (`tests/`). Everything else
+in `source/` is the framework. `CAPSULE_DIR` in CMakeLists.txt picks the capsule: it is on the
+include path, so the framework includes `<Capsule.h>` and `<Parameters.h>` by name, and CMake
+builds only that capsule's sources, UI file, map and tests. There is one capsule, `example`.
 
 ## Signal path
 

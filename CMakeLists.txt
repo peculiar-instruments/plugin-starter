@@ -30,8 +30,9 @@ set(BUNDLE_ID "com.peculiarinstruments.pluginstarter")
 set(PLUGIN_MANUFACTURER_CODE "Pcul")
 set(PLUGIN_CODE "Pstr")
 
-# The capsule this plugin builds: its parameters, DSP, UI and midi-map.json. Change it together
-# with the alias in source/capsules/Capsule.h.
+# The capsule this plugin builds: its folder, with the fixed file names Parameters.h, Capsule.h,
+# midi-map.json, ui/capsule.js and tests/ (source/capsules/example/Capsule.h). The only line to
+# change for another capsule.
 set(CAPSULE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/source/capsules/example")
 
 # Change me! Set the plugin formats you want built
@@ -112,8 +113,15 @@ pamplejuce_shared_code_defaults()
 # Just ensure you employ CONFIGURE_DEPENDS so the build system picks up changes
 # If you want to appease the CMake gods and avoid globs, manually add files like so:
 # set(SourceFiles Source/PluginEditor.h Source/PluginProcessor.h Source/PluginEditor.cpp Source/PluginProcessor.cpp)
+# The framework's sources, then the one capsule's (CAPSULE_DIR, without its tests). Other
+# capsule folders are not built. The framework includes the capsule's files by name
+# (#include <Capsule.h>), from CAPSULE_DIR on the include path.
 file(GLOB_RECURSE SourceFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/source/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/source/*.h")
-target_sources(SharedCode INTERFACE ${SourceFiles})
+list(FILTER SourceFiles EXCLUDE REGEX "/source/capsules/")
+file(GLOB_RECURSE CapsuleFiles CONFIGURE_DEPENDS "${CAPSULE_DIR}/*.cpp" "${CAPSULE_DIR}/*.h")
+list(FILTER CapsuleFiles EXCLUDE REGEX "^${CAPSULE_DIR}/tests/")
+target_sources(SharedCode INTERFACE ${SourceFiles} ${CapsuleFiles})
+target_include_directories(SharedCode INTERFACE "${CAPSULE_DIR}")
 
 # The default MIDI CC map, generated from the capsule's midi-map.json (validated at configure time).
 include("${CMAKE_CURRENT_SOURCE_DIR}/midi/MidiMap.cmake")
