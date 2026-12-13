@@ -459,8 +459,16 @@ private:
         float al, ar, bl, br;
         sample (grains[0].start + grains[0].offset, span, al, ar);
         sample (grains[1].start + grains[1].offset, span, bl, br);
-        l = a * al + (1.0f - a) * bl;
-        r = a * ar + (1.0f - a) * br;
+        // A grain reading across the snapshot's ends (newest tick beside oldest) dips there
+        // with Tape's edge fade, so the seam is not heard as a click.
+        const auto spanD = static_cast<double> (span);
+        const auto seam = [spanD] (const Grain& g) {
+            const auto where = std::fmod (g.start + g.offset, spanD);
+            return edgeFade (where < 0.0 ? where + spanD : where, spanD);
+        };
+        const auto weightAEdge = a * seam (grains[0]), weightBEdge = (1.0f - a) * seam (grains[1]);
+        l = weightAEdge * al + weightBEdge * bl;
+        r = weightAEdge * ar + weightBEdge * br;
         // The louder grain is what is heard; it always plays at normal speed.
         const auto& loud = a >= 0.5f ? grains[0] : grains[1];
         heard = std::fmod (loud.start + loud.offset, static_cast<double> (span));
@@ -480,7 +488,6 @@ private:
             grains[1] = { position, 0.0 };   // B is silent here
 
         position += static_cast<double> (stretchRate);
-        const auto spanD = static_cast<double> (span);
         position -= spanD * std::floor (position / spanD);
     }
 

@@ -114,28 +114,41 @@ TEST_CASE ("Env: Modify is sensitivity; a quiet input holds the slice only when 
 
 namespace
 {
-// The largest step between output samples once the loop plays. A 440 Hz sine's own largest
-// step is about 0.029; a wrap without a crossfade jumps by up to the full 1.0.
-float largestStep (float mode, int cc)
+// The largest step between output samples once the loop plays, within 10 ms of each point
+// where the loop wraps (every loop length from loop on: 49,152 samples at the top Clock).
+// A 440 Hz sine's own largest step is about 0.029 (0.041 after the hold); a wrap without a
+// declick jumps by up to the full 1.0.
+// `offset` 0.5 measures half a loop away from each wrap instead, for comparison.
+float largestStep (float mode, int cc, double offset = 0.0)
 {
     const auto out = loopOf (sine (1.2, 440.0), mode, percentFor (cc), 3.0);
+    const auto loop = static_cast<std::size_t> (64000.0 / timelooper::clockStepHz (10) * sampleRate + 0.5);
     auto step = 0.0f;
-    for (std::size_t i = 4800; i < out.size(); ++i)
-        step = std::max (step, std::abs (out[i] - out[i - 1]));
+    for (auto at = static_cast<std::size_t> ((1.0 - offset) * static_cast<double> (loop)); at + 480 < out.size(); at += loop)
+        for (auto i = at - 480; i < at + 480; ++i)
+            step = std::max (step, std::abs (out[i] - out[i - 1]));
     return step;
 }
 }
 
 TEST_CASE ("No click where the loop wraps: Tape forward and reverse, Env", "[loopmodes][v1]")
 {
-    CHECK (largestStep (1.0f, 91) < 0.09f);   // Tape 1x
-    CHECK (largestStep (1.0f, 33) < 0.09f);   // Tape Rev 1x
-    CHECK (largestStep (0.0f, 0) < 0.09f);    // Env
+    CHECK (largestStep (1.0f, 91) < 0.042f);   // Tape 1x
+    CHECK (largestStep (1.0f, 33) < 0.042f);   // Tape Rev 1x
+    CHECK (largestStep (0.0f, 0) < 0.042f);    // Env
 }
 
-// Open (2026-12-13): Stretch at None jumps by about 0.24 once per pass, exactly at the loop's
-// wrap (49,152 samples at the top Clock). Not fixed yet: a DSP decision for thegdyne.
-TEST_CASE ("No click where the loop wraps: Stretch", "[loopmodes][v1][!mayfail]")
+// Stretch's grains dip at the loop's ends with Tape's edge fade, so the wrap is no rougher
+// than the rest of the loop. (Stretch's two summed grains step up to about 0.058 on this
+// sine everywhere, wrap or not; before the fix the wrap jumped by 0.24.)
+TEST_CASE ("No click where the loop wraps: Stretch", "[loopmodes][v1]")
 {
-    CHECK (largestStep (2.0f, 127) < 0.09f);   // Stretch None
+    for (const int cc : { 127, 8 })   // None, Rev none
+    {
+        CAPTURE (cc);
+        const auto atWrap = largestStep (2.0f, cc), midLoop = largestStep (2.0f, cc, 0.5);
+        CAPTURE (atWrap, midLoop);
+        CHECK (atWrap <= 1.05f * midLoop);
+        CHECK (atWrap < 0.06f);
+    }
 }

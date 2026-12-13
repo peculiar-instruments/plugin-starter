@@ -67,18 +67,22 @@ TEST_CASE ("Stretch keeps a steady level when Length moves", "[review][loop][str
         for (int t = 0; t < 4000; ++t)
             looper.tick (0.0f, 0.0f, 0.0f, 0.0f, l, r);
 
-        auto low = 1.0f, high = 0.0f;
+        // Steady, except the short declick dip where a grain crosses the loop's ends (as in
+        // Tape): no dip may last longer than two edge fades.
+        auto high = 0.0f;
+        int dip = 0, longestDip = 0;
         for (int t = 0; t < 60000; ++t)
         {
             // Length sweeps down and back up again while it plays.
             const auto amount = 0.5f - 0.3f * std::sin (static_cast<float> (t) * 0.0001f);
             looper.setLength (amount);
             looper.tick (0.0f, 0.0f, 0.0f, 0.0f, l, r);
-            low = std::min (low, l);
+            dip = l < 0.49f ? dip + 1 : 0;
+            longestDip = std::max (longestDip, dip);
             high = std::max (high, l);
         }
-        CAPTURE (low, high);
-        CHECK (low > 0.49f);
+        CAPTURE (longestDip, high);
+        CHECK (longestDip <= 2 * Looper::edgeTicks);
         CHECK (high < 0.51f);
     }
 }
