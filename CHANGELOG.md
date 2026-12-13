@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+- Typed values: every knob shows its value in its unit ("340 ms", "1.20 s", "12.0 kHz",
+  "+6.0 dB", a step's name), and a value can be typed into it in those units. Any control can
+  use the typing box (`value-entry.js`); a capsule may describe its controls itself (#2).
+- MIDI: a controller button steps a pedal choice of any number of positions, not just 3.
+- UI: `local-state.js` (`announceLocal`) lets a capsule's own controls redraw after changes
+  made on the page, which JUCE's states don't report to their listeners; `value-entry.js`'s
+  default setter now tells the listeners too, so typed values show.
+- Editor: the window opens at the capsule's design size (`editorWidth`, `editorHeight` in
+  `Capsule.h`), not a fixed 360 x 280.
+
+## 0.1.0
 
 - Plugin Starter: a pass-through with one parameter (Output Gain), a one-knob WebView UI, MIDI
   learn and the default CC map, cut from Time Looper 1.0.0.
