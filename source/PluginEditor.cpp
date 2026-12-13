@@ -34,6 +34,8 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                        .withNativeIntegrationEnabled()
                        .withKeepPageLoadedWhenBrowserIsHidden()
                        .withResourceProvider (loadResource)
+                       // The page's heading: PRODUCT_NAME from CMakeLists.txt.
+                       .withInitialisationData ("productName", juce::String (JucePlugin_Name))
                        // MIDI learn (midi.js): arm, cancel, forget, and what is mapped where.
                        .withNativeFunction ("midiLearn",
                                             [&owner] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion) {

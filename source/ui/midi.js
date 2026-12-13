@@ -1,6 +1,6 @@
 import { getNativeFunction } from "./index.js";
 
-// MIDI learn (BEHAVIOUR.md "MIDI control"). Right-click (or Ctrl-click, or a two-finger
+// MIDI learn (docs/SPEC.md "MIDI control"). Right-click (or Ctrl-click, or a two-finger
 // click) any control: MIDI Learn arms it, then move a knob or press a button on your
 // controller and it's mapped. Right-clicking the armed control again, or Escape, cancels.
 // The menu also forgets one control's mapping or all of them. Mapped controls wear a small

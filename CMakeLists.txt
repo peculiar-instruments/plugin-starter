@@ -124,21 +124,8 @@ juce_add_binary_data(PluginUI
         source/ui/style.css
         source/ui/app.js
         source/ui/rotary.js
-        source/ui/toggle.js
-        source/ui/switch.js
-        source/ui/selector.js
-        source/ui/presets.js
-        source/ui/display.js
         source/ui/midi.js
-        source/ui/describe.js
         source/ui/knob.png
-        source/ui/knob-large.png
-        source/ui/enamel.png
-        source/ui/walnut.png
-        source/ui/screw.png
-        source/ui/serif-600.woff2
-        source/ui/serif-700.woff2
-        source/ui/sans-600.woff2
         JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js)
 set_target_properties(PluginUI PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
