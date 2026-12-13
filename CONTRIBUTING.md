@@ -9,7 +9,7 @@ if it matters it goes in an issue or a PR.
 | Kind of thing | Goes in |
 |---|---|
 | A task or a bug | An issue (Task template) |
-| A question one of us has to decide | An issue (Decision template), labelled `decision` |
+| A question one of us has to decide | An issue, with the other person's `needs-` label (below) |
 | A change | A pull request linked to its issue |
 | What the plugin does | `docs/SPEC.md` |
 | How the code does it | `docs/ARCHITECTURE.md` |

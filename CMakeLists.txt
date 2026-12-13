@@ -226,8 +226,5 @@ if (NODE_EXECUTABLE)
     add_test(NAME RotaryControlJS COMMAND "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_SOURCE_DIR}/tests/RotaryControl.test.mjs")
 endif()
 
-# A separate target for Benchmarks (keeps the Tests target fast)
-pamplejuce_add_benchmarks()
-
 # Output some config for CI (like our PRODUCT_NAME)
 include(GitHubENV)
