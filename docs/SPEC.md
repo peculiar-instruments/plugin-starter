@@ -30,8 +30,8 @@ thread never moves a parameter for MIDI: on a 10 ms timer it installs a mapping 
 learn has caught, and it answers the UI (arm, cancel, forget, list). The audio-thread side
 is lock-free and does not allocate.
 
-**Default map.** The capsule's `midi-map.json` (`source/capsules/example/midi-map.json`) gives every host parameter one default CC, which works
-on any channel. The configure step stops if the file is malformed: `channel` must be `all`,
+**Default map.** The capsule's `midi-map.json` (`source/capsules/<name>/midi-map.json`) gives
+every host parameter one default CC, which works on any channel. The configure step stops if the file is malformed: `channel` must be `all`,
 `message` must be `cc`, each kind must be one of `continuous`, `toggle`, `trigger` or
 `choice`, each CC must be 0 to 127, no id or CC may appear twice, a choice needs at least two
 `options`, `values: "pedal"` is allowed only on a choice, and `reaction` may only be

@@ -25,8 +25,8 @@ Stereo out; the input is mono or stereo. In `PluginProcessor::processBlock`:
    amplitude. At its default (0 dB) the plugin passes audio through unchanged.
 
 No latency, no tail. Bypassed (`processBlockBypassed`), MIDI is still applied and a mono input
-is still copied to both sides; the gain is not applied, and on re-enable it ramps from the
-last gain it rendered.
+is still copied to both sides; the capsule's `process` is not called. (The example's gain, on
+re-enable, ramps from the last gain it rendered.)
 
 ## Parameters
 

@@ -37,7 +37,7 @@ pluginval and auval on macOS for pull requests and pushes to `main`.
 | File | Owner |
 |---|---|
 | `docs/SPEC.md`, `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `.github/CODEOWNERS`, `.github/workflows/` | Humans. Agents don't edit them; propose the change in the PR description instead |
-| `docs/ARCHITECTURE.md` | Agents. Describes the code as it is; update it in the same PR as the code |
+| `docs/ARCHITECTURE.md`, `docs/MIDI.md`, `docs/LINUX.md` | Agents. Describe the code and tools as they are; update them in the same PR as the change |
 | `docs/CONTROLS.md` | Generated: `scripts/run-in-container.sh ./build-linux/Tests "[.write-controls-doc]"` |
 
 History and decisions go in PRs and issues, not in docs.

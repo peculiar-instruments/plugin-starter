@@ -19,8 +19,9 @@ if it matters it goes in an issue or a PR.
 
 `docs/SPEC.md`, `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, `.github/CODEOWNERS` and
 `.github/workflows/` are ours: we edit them, and an agent proposes changes in its PR
-description. `.github/CODEOWNERS` asks both of us to review them. `docs/ARCHITECTURE.md` is
-kept up to date by the agents. `docs/CONTROLS.md` is generated.
+description. `.github/CODEOWNERS` asks both of us to review them. `docs/ARCHITECTURE.md`,
+`docs/MIDI.md` and `docs/LINUX.md` are kept up to date by the agents. `docs/CONTROLS.md`
+is generated.
 
 Try ideas on a branch freely; SPEC changes only when a behaviour is merged, in that PR, with
 our approval.
