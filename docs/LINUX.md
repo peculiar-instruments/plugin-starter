@@ -36,7 +36,7 @@ The editor test opens the real window and WebView and floods it with MIDI CCs, s
 
 ## VST3 thread probe
 
-`tools/vst3-thread-probe` is a small VST3 host. It checks that the built plug-in reports MIDI-driven parameter changes to the host only from threads the host owns. It loads the VST3 with no editor open and sends a sweep of one CC (default 85, Output Gain) on channel 16 into `process()` from an audio thread. Then it counts, for every parameter, which thread each change reached the host on. A VST3 plug-in may call the host's edit methods only from the host's UI thread; changes made while processing go back through `process()`. A call from any other thread can hang the host's audio thread. The `[midi][thread]` tests check the same rule inside the test binary; the probe checks the real VST3 wrapper.
+`tools/vst3-thread-probe` is a small VST3 host. It checks that the built plug-in reports MIDI-driven parameter changes to the host only from threads the host owns. It loads the VST3 with no editor open and sends a sweep of one CC (by default the first default CC in the capsule's `midi-map.json`) on channel 16 into `process()` from an audio thread. Then it counts, for every parameter, which thread each change reached the host on. A VST3 plug-in may call the host's edit methods only from the host's UI thread; changes made while processing go back through `process()`. A call from any other thread can hang the host's audio thread. The `[midi][thread]` tests check the same rule inside the test binary; the probe checks the real VST3 wrapper.
 
 Build it (off by default; the option stays set in `build-linux` once on):
 
@@ -45,7 +45,7 @@ scripts/run-in-container.sh cmake -B build-linux -DPLUGIN_VST3_PROBE=ON .
 scripts/run-in-container.sh scripts/container/cmake-build.sh build-linux Release Vst3ThreadProbe
 ```
 
-Run it on the built VST3 (optional: seconds, default 4, then the CC, default 85). It needs no display:
+Run it on the built VST3 (optional: seconds, default 4, then the CC, default the first default CC). It needs no display:
 
 ```bash
 scripts/run-in-container.sh ./build-linux/Vst3ThreadProbe_artefacts/Release/Vst3ThreadProbe "build-linux/Pamplejuce_artefacts/Release/VST3/<PRODUCT_NAME>.vst3"

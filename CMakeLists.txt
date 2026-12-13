@@ -216,7 +216,11 @@ option(PLUGIN_VST3_PROBE "Build the VST3 thread probe" OFF)
 if (PLUGIN_VST3_PROBE)
     juce_add_console_app(Vst3ThreadProbe PRODUCT_NAME "Vst3ThreadProbe")
     target_sources(Vst3ThreadProbe PRIVATE tools/vst3-thread-probe/Main.cpp)
-    target_compile_definitions(Vst3ThreadProbe PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+    # Its default CC: the first default CC in the capsule's midi-map.json.
+    file(READ "${CAPSULE_DIR}/midi-map.json" probeMap)
+    string(JSON probeCc GET "${probeMap}" parameters 0 cc)
+    target_compile_definitions(Vst3ThreadProbe PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
+        PROBE_DEFAULT_CC=${probeCc})
     target_link_libraries(Vst3ThreadProbe PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif ()
 

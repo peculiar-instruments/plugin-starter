@@ -1,6 +1,6 @@
-// Loads a built VST3 as a host would, with no editor open, sends a sweep of one CC (default
-// 85, Output Gain in the example capsule's midi-map.json) on channel 16 into process() from an audio thread,
-// watches every parameter, and reports which threads
+// Loads a built VST3 as a host would, with no editor open, sends a sweep of one CC (by default
+// the first default CC in the capsule's midi-map.json, set by CMake) on channel 16 into
+// process() from an audio thread, watches every parameter, and reports which threads
 // the plug-in used to tell the host about the changes. A VST3 plug-in may call the host's
 // IComponentHandler (beginEdit / performEdit / endEdit) only from the host's UI thread;
 // changes made while processing go back through process() instead. Anything else is a
@@ -44,7 +44,7 @@ int main (int argc, char* argv[])
         return 2;
     }
     const auto seconds = argc > 2 ? juce::String (argv[2]).getIntValue() : 4;
-    const auto cc = argc > 3 ? juce::String (argv[3]).getIntValue() : 85;
+    const auto cc = argc > 3 ? juce::String (argv[3]).getIntValue() : PROBE_DEFAULT_CC;
     juce::ScopedJuceInitialiser_GUI juce;
 
     juce::VST3PluginFormat format;
