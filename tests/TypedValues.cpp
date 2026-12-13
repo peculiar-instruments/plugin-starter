@@ -131,6 +131,9 @@ TEST_CASE ("Typed values: units convert, bare numbers read in the shown unit, ou
     CHECK (typedValue (gain, "-3,5 dB") == Catch::Approx (-3.5f).margin (0.05));
     CHECK (typedValue (cut, "1,200 Hz") == Catch::Approx (1200.0f).epsilon (0.01));
     CHECK (typedValue (cut, "12,000 Hz") == Catch::Approx (12000.0f).epsilon (0.01));
+    // A whole part of 0 has no thousands: "0,500" is a half.
+    CHECK (typedValue (speed, "0,500 x") == Catch::Approx (0.5f).margin (0.006));
+    CHECK (typedValue (speed, "0,5") == Catch::Approx (0.5f).margin (0.006));
 
     // A bare number finds the readout showing it, in ms or s: from "55 ms", "300" is
     // 300 ms and "1" is 1.00 s.

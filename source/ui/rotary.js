@@ -7,6 +7,9 @@ export const dragPixels = 200;
 export const fineFactor = 10;
 // How long a knob moved from outside (MIDI, automation) shows its value.
 export const valueHoldMs = 1500;
+// How long a readout request may go unanswered before the knob asks again (a reply that
+// never came would otherwise stop its readout; WebParameterSync resends after a second).
+export const readoutTimeoutMs = 1000;
 
 // Standard plugin knob:
 // - drag up = more, down = less (vertical only), and the drag keeps going when the
@@ -73,6 +76,7 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
   // asks once more when the reply comes, for the knob as it is then.
   let asking = false;
   let askAgain = false;
+  let request = 0;
   // Steps when the knob is stepped and stepping now; 0 = continuous.
   const steps = () => (stepCount && snaps() ? stepCount : 0);
   const snap = normalised => (steps() ? Math.round(normalised * stepCount) / stepCount : normalised);
@@ -114,17 +118,26 @@ export function createRotaryControl(id, state, defaultNormalised, valueLabels = 
       return;
     }
     asking = true;
+    const mine = ++request;
     const normalised = snap(state.getNormalisedValue());
     const plain = displayText(normalised);
+    // Done with this request: on its reply, or when it has taken too long. Only the latest
+    // request's reply is shown.
+    const done = () => {
+      if (mine !== request || !asking) return;
+      asking = false;
+      if (askAgain) {
+        askAgain = false;
+        describe();
+      }
+    };
+    const timer = setTimeout(done, readoutTimeoutMs);
     Promise.resolve()
       .then(() => format(normalised))
-      .then(text => show(text || plain), () => show(plain))
+      .then(text => { if (mine === request) show(text || plain); }, () => { if (mine === request) show(plain); })
       .finally(() => {
-        asking = false;
-        if (askAgain) {
-          askAgain = false;
-          describe();
-        }
+        clearTimeout(timer);
+        done();
       });
   }
 

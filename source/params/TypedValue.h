@@ -110,8 +110,9 @@ struct Reading
 
 // A plain decimal number at the start of `t`: sign, digits, '.' or ',' and digits. No
 // exponents or hex, and the same whatever the C locale (a host may have set one that
-// expects a comma). A comma is a decimal point ("3,5 dB"), except one after digits and
-// before exactly three more, which separates thousands ("1,200 Hz" is 1200).
+// expects a comma). A comma is a decimal point ("3,5 dB", "0,500 x"), except one after a
+// whole part other than 0 and before exactly three more digits, which separates thousands
+// ("1,200 Hz" is 1200). So "-3,500 dB" is -3500, not -3.5: type "-3,5" or "-3.5" for that.
 // Returns the characters used, 0 if there is no number.
 inline std::size_t readNumber (const std::string& t, double& number)
 {
@@ -127,7 +128,7 @@ inline std::size_t readNumber (const std::string& t, double& number)
         for (; digit (i); ++i, digits = true)
             whole = whole * 10.0 + (t[i] - '0');
         // Thousands: "1,200" (a comma, three digits, then no digit).
-        if (digits && i < t.size() && t[i] == ',' && digit (i + 1) && digit (i + 2) && digit (i + 3) && !digit (i + 4))
+        if (digits && whole > 0.0 && i < t.size() && t[i] == ',' && digit (i + 1) && digit (i + 2) && digit (i + 3) && !digit (i + 4))
         {
             ++i;
             continue;

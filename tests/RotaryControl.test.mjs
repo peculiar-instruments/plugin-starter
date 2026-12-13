@@ -391,7 +391,7 @@ test("a knob keeps at most one readout request in flight, and asks again for the
   };
   try {
     const { getSliderState } = await importSource("../JUCE/modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js");
-    const { createRotaryControl } = await importSource("../source/ui/rotary.js");
+    const { createRotaryControl, readoutTimeoutMs } = await importSource("../source/ui/rotary.js");
     const replies = [];
     let asked = 0;
     const format = () => { ++asked; return new Promise(resolve => replies.push(resolve)); };
@@ -414,6 +414,24 @@ test("a knob keeps at most one readout request in flight, and asks again for the
     await settle();
     assert.equal(asked, 2);
     assert.equal(value.textContent, "30 dB");
+
+    // A reply that never comes doesn't stop the readout: after readoutTimeoutMs the knob
+    // asks again, and the late reply, when it comes, is not shown over the newer one.
+    receive({ eventType: "valueChanged", value: 40 });
+    await settle();
+    assert.equal(asked, 3);
+    const lost = replies.shift();
+    receive({ eventType: "valueChanged", value: 50 });
+    await settle();
+    assert.equal(asked, 3);
+    await new Promise(resolve => setTimeout(resolve, readoutTimeoutMs + 50));
+    assert.equal(asked, 4);
+    replies.shift()("50 dB");
+    await settle();
+    assert.equal(value.textContent, "50 dB");
+    lost("40 dB");
+    await settle();
+    assert.equal(value.textContent, "50 dB");
   } finally {
     delete globalThis.document;
     delete globalThis.window;
