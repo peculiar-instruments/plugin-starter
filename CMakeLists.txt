@@ -69,18 +69,21 @@ add_subdirectory(modules/clap-juce-extensions EXCLUDE_FROM_ALL)
 add_subdirectory (modules/melatonin_inspector)
 
 # See `docs/CMake API.md` in the JUCE repo for all config options
+option(PLUGIN_COPY_AFTER_BUILD "Install plug-ins after building" ON)
+
 juce_add_plugin("${PROJECT_NAME}"
     # Icons for the standalone app
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icon.png"
 
     # Change me!
     NEEDS_WEB_BROWSER TRUE
+    NEEDS_WEBVIEW2 TRUE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     COMPANY_NAME "${COMPANY_NAME}"
     BUNDLE_ID "${BUNDLE_ID}"
 
     # On MacOS, plugin is copied to /Users/yourname/Library/Audio/Plug-Ins/
-    COPY_PLUGIN_AFTER_BUILD TRUE
+    COPY_PLUGIN_AFTER_BUILD "${PLUGIN_COPY_AFTER_BUILD}"
 
     PLUGIN_MANUFACTURER_CODE "${PLUGIN_MANUFACTURER_CODE}"
     PLUGIN_CODE "${PLUGIN_CODE}"
@@ -103,6 +106,12 @@ add_library(SharedCode INTERFACE)
 clap_juce_extensions_plugin(TARGET "${PROJECT_NAME}"
     CLAP_ID "${BUNDLE_ID}"
     CLAP_FEATURES audio-effect)
+
+# Both the plug-in and Tests compile the editor and JUCE browser modules.
+if (WIN32)
+    target_compile_definitions(SharedCode INTERFACE JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1)
+    target_link_libraries(SharedCode INTERFACE juce::juce_webview2)
+endif ()
 
 # Enable fast math, C++23 and a few other target defaults
 pamplejuce_shared_code_defaults()
