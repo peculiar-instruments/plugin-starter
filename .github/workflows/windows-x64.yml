@@ -111,6 +111,12 @@ jobs:
           Copy-Item LICENSE -Destination $stage
           Copy-Item JUCE/LICENSE.md -Destination (Join-Path $stage 'LICENSE-JUCE.md')
           Copy-Item JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt -Destination (Join-Path $stage 'LICENSE-VST3.txt')
+          $webViewLicense = Join-Path $env:WEBVIEW2_PACKAGES "Microsoft.Web.WebView2.${env:WEBVIEW2_SDK_VERSION}/LICENSE.txt"
+          Copy-Item -LiteralPath $webViewLicense -Destination (Join-Path $stage 'LICENSE-WebView2-SDK.txt')
+          Copy-Item modules/melatonin_inspector/LICENSE -Destination (Join-Path $stage 'LICENSE-melatonin-inspector.txt')
+          Copy-Item modules/clap-juce-extensions/LICENSE.md -Destination (Join-Path $stage 'LICENSE-clap-juce-extensions.md')
+          Copy-Item modules/clap-juce-extensions/clap-libs/clap/LICENSE -Destination (Join-Path $stage 'LICENSE-CLAP.txt')
+          Copy-Item modules/clap-juce-extensions/clap-libs/clap-helpers/LICENSE -Destination (Join-Path $stage 'LICENSE-clap-helpers.txt')
           @(
             "$env:PRODUCT_NAME $env:VERSION (Windows x64)"
             "Source: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}"
