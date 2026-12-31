@@ -38,8 +38,8 @@ bool waitForJavascript (juce::WebBrowserComponent& browser, const juce::String& 
 TEST_CASE ("Windows WebView2 renders the editor and relays parameters", "[webview]")
 {
     PluginProcessor processor;
-    auto* parameter = dynamic_cast<juce::AudioParameterFloat*> (processor.getParameters().getFirst());
-    REQUIRE (parameter != nullptr);
+    auto* parameter = processor.getParameters().getFirst();
+    REQUIRE (dynamic_cast<juce::AudioParameterFloat*> (parameter) != nullptr);
 
     auto editor = std::unique_ptr<juce::AudioProcessorEditor> (processor.createEditor());
     REQUIRE (editor != nullptr);
