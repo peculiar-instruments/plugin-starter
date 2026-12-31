@@ -120,6 +120,18 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
         }
     }
 
+   #if JUCE_WINDOWS
+    // The host executable can be installed in a directory the user cannot write to.
+    const auto webViewData = juce::File::getSpecialLocation (juce::File::windowsLocalAppData)
+                                 .getChildFile ("Peculiar Instruments")
+                                 .getChildFile (JUCE_STRINGIFY (JucePlugin_CFBundleIdentifier))
+                                 .getChildFile ("WebView2");
+    webViewData.createDirectory();
+    options = options.withBackend (juce::WebBrowserComponent::Options::Backend::webview2)
+                     .withWinWebView2Options (juce::WebBrowserComponent::Options::WinWebView2{}
+                                                  .withUserDataFolder (webViewData));
+   #endif
+
     browser = std::make_unique<juce::WebBrowserComponent> (options);
     addAndMakeVisible (*browser);
 

@@ -61,6 +61,14 @@ frame waits for the page's `pluginFrameHandled`. MIDI learn is native functions 
 is drawn at the capsule's size (`capsule::editorWidth` and `editorHeight` in `Capsule.h`; 360 x 280
 for the example), the window opens at that size, and it scales and resizes at that aspect ratio.
 
+### Windows WebView2
+
+On Windows the editor requests JUCE's WebView2 backend with a per-user data directory
+under `%LOCALAPPDATA%/Peculiar Instruments/<bundle-id>/WebView2`. The plug-in and test
+targets link the WebView2 SDK loader statically. The Evergreen Runtime is installed
+separately. The Windows editor test opens the embedded page and checks parameter
+changes in both directions through the same relay the controls use.
+
 ## Typed values
 
 Every knob (float or stepped parameter) has a readout, and a value can be typed into it in
