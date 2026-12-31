@@ -126,6 +126,7 @@ PluginEditor::PluginEditor (PluginProcessor& owner)
                                  .getChildFile ("Peculiar Instruments")
                                  .getChildFile (JUCE_STRINGIFY (JucePlugin_CFBundleIdentifier))
                                  .getChildFile ("WebView2");
+    webViewData.createDirectory();
     options = options.withBackend (juce::WebBrowserComponent::Options::Backend::webview2)
                      .withWinWebView2Options (juce::WebBrowserComponent::Options::WinWebView2{}
                                                   .withUserDataFolder (webViewData));

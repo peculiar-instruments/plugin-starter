@@ -2,6 +2,7 @@
 
 #if JUCE_WINDOWS
 #include <catch2/catch_test_macros.hpp>
+#include <juce_gui_extra/juce_gui_extra.h>
 
 namespace
 {
