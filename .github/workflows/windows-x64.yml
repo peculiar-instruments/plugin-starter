@@ -73,7 +73,7 @@ jobs:
         run: |
           $tests = ctest --test-dir Builds -C Release --show-only=json-v1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $names = ($tests | ConvertFrom-Json).tests.name
+          $names = (($tests -join "`n") | ConvertFrom-Json).tests.name
           foreach ($name in 'RotaryControlJS', 'Windows WebView2 renders the editor and relays parameters') {
             if ($name -notin $names) { throw "Missing required test: $name" }
           }
@@ -99,7 +99,8 @@ jobs:
         id: package
         run: |
           $artifacts = "Builds/${env:PROJECT_NAME}_artefacts/Release"
-          $stage = New-Item -ItemType Directory -Path Builds/windows-acceptance
+          $stage = 'Builds/windows-acceptance'
+          New-Item -ItemType Directory -Path $stage | Out-Null
           $standalone = "$artifacts/Standalone/$env:PRODUCT_NAME.exe"
           $bundle = "$artifacts/VST3/$env:PRODUCT_NAME.vst3"
           $null = Get-Item -LiteralPath "$bundle/Contents/x86_64-win/$env:PRODUCT_NAME.vst3"
@@ -108,6 +109,8 @@ jobs:
           Copy-Item -LiteralPath $bundle -Destination $stage -Recurse
           Get-ChildItem $stage -Recurse -Include '*.pdb', '*.ilk' | Remove-Item
           Copy-Item LICENSE -Destination $stage
+          Copy-Item JUCE/LICENSE.md -Destination (Join-Path $stage 'LICENSE-JUCE.md')
+          Copy-Item JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt -Destination (Join-Path $stage 'LICENSE-VST3.txt')
           @(
             "$env:PRODUCT_NAME $env:VERSION (Windows x64)"
             "Source: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}"
